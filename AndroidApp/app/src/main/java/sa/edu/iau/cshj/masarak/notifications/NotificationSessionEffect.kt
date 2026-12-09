@@ -9,22 +9,23 @@ import androidx.core.util.Consumer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.retryWhen
-import sa.edu.iau.cshj.masarak.data.DatabaseProvider
 import sa.edu.iau.cshj.masarak.data.entity.NotificationEntity
 import sa.edu.iau.cshj.masarak.data.entity.UserEntity
-import sa.edu.iau.cshj.masarak.data.repository.NotificationRepository
+import sa.edu.iau.cshj.masarak.ui.viewmodel.NotificationSessionViewModel
 
 /** Install once above the NavHost, using the real signed-in user. No routing is hardcoded here. */
 @Composable
 fun NotificationSessionEffect(
     currentUser: UserEntity?,
-    onOpenNotification: ((NotificationEntity) -> Unit)? = null
+    session: NotificationSessionViewModel,
+    onOpenNotification: ((NotificationEntity) -> Unit)? = null,
+    onUnavailable: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val center = remember(context.applicationContext) { SystemNotifications(context) }
-    val repository = remember { NotificationRepository(DatabaseProvider.db.notificationDao()) }
     val activity = context.notificationActivity() as? ComponentActivity
     val onOpen by rememberUpdatedState(onOpenNotification)
+    val unavailable by rememberUpdatedState(onUnavailable)
     var pendingIntent by remember(activity) { mutableStateOf(activity?.intent) }
     SideEffect { center.setActiveRecipient(currentUser?.userId) }
     DisposableEffect(activity) {
@@ -36,11 +37,13 @@ fun NotificationSessionEffect(
         val user = currentUser ?: return@LaunchedEffect
         try {
             NotificationDelivery().collect(user.userId,
-                repository.getNotificationsForUser(user.userId).retryWhen { cause, attempt ->
+                session.observe(user.userId).retryWhen { cause, attempt ->
                     if (cause is CancellationException) false else (attempt < 3).also { if (it) delay(1000) }
                 },
                 synchronize = { center.synchronize(user.userId, it) },
-                post = { center.post(it) })
+                post = { center.post(it) },
+                initialHighWater = center.deliveryCursor(user.userId),
+                recordHighWater = { center.recordDeliveryCursor(user.userId, it) })
         } catch (cancelled: CancellationException) { throw cancelled
         } catch (_: Exception) { Log.e("MasarakNotifications", "Notification delivery unavailable; inbox can be retried.") }
     }
@@ -51,10 +54,12 @@ fun NotificationSessionEffect(
         if (request.recipientId != user.userId || onOpen == null) return@LaunchedEffect
         try {
             // Resolve from Room after checking the signed-in account, never trust target IDs from extras.
-            val owned = repository.getOwnedNotification(request.notificationId, user.userId)
+            val owned = session.findOwned(request.notificationId, user.userId)
             if (owned != null) {
                 onOpen?.invoke(owned)
-                repository.markReadForUser(owned.notificationId, user.userId, System.currentTimeMillis())
+                session.markRead(owned.notificationId, user.userId)
+            } else {
+                unavailable()
             }
             incoming.removeExtra(NotificationOpenRequest.ID)
             incoming.removeExtra(NotificationOpenRequest.RECIPIENT)

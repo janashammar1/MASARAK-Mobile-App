@@ -1,5 +1,6 @@
 package sa.edu.iau.cshj.masarak.ui.viewmodel
 
+import sa.edu.iau.cshj.masarak.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -18,7 +19,7 @@ class SupervisorHomeViewModel(private val source: HomeDataSource) : ViewModel() 
     data class Activity(val name: String, val recordId: Long, val details: String, val at: Long)
     data class State(
         val userId: Long? = null, val role: String? = null,
-        val isLoading: Boolean = false, val error: String? = null,
+        val isLoading: Boolean = false, val error: Int? = null,
         val peopleCount: Int = 0, val pendingTasks: Int = 0, val pendingWeeks: Int = 0,
         val followUps: List<FollowUp> = emptyList(), val activities: List<Activity> = emptyList(),
         val unreadNotifications: Int = 0, val unreadChats: Int = 0
@@ -33,7 +34,7 @@ class SupervisorHomeViewModel(private val source: HomeDataSource) : ViewModel() 
         mutableState.value = State(userId = user?.userId, role = role, isLoading = user != null)
         if (user == null) return
         if (user.homeRole() != role) {
-            mutableState.value = State(userId = user.userId, role = role, error = "This account does not match the supervisor role.")
+            mutableState.value = State(userId = user.userId, role = role, error = R.string.home_supervisor_role_error)
             return
         }
         job = viewModelScope.launch {
@@ -43,7 +44,7 @@ class SupervisorHomeViewModel(private val source: HomeDataSource) : ViewModel() 
                 }
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (_: Exception) {
-                mutableState.value = State(userId = user.userId, role = role, error = "Could not load your supervisor home. Please retry.")
+                mutableState.value = State(userId = user.userId, role = role, error = R.string.home_supervisor_load_error)
             }
         }
     }

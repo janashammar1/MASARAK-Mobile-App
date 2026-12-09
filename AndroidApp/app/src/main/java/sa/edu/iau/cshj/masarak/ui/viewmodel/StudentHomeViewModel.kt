@@ -1,5 +1,6 @@
 package sa.edu.iau.cshj.masarak.ui.viewmodel
 
+import sa.edu.iau.cshj.masarak.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -18,7 +19,7 @@ class StudentHomeViewModel(
     private val now: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
     data class State(
-        val userId: Long? = null, val isLoading: Boolean = false, val error: String? = null,
+        val userId: Long? = null, val isLoading: Boolean = false, val error: Int? = null,
         val recordId: Long? = null, val confirmedMinutes: Long = 0, val targetMinutes: Long = 0,
         val currentWeek: Int = 0, val notStarted: Boolean = false, val ended: Boolean = false,
         val hasCurrentWeek: Boolean = false, val currentWeekConfirmed: Boolean = false,
@@ -34,7 +35,7 @@ class StudentHomeViewModel(
         mutableState.value = State(userId = user?.userId, isLoading = user != null)
         if (user == null) return
         if (user.homeRole() != "student") {
-            mutableState.value = State(userId = user.userId, error = "A student account is required.")
+            mutableState.value = State(userId = user.userId, error = R.string.home_student_account_required)
             return
         }
         job = viewModelScope.launch {
@@ -46,7 +47,7 @@ class StudentHomeViewModel(
                 }.collect { mutableState.value = it }
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (_: Exception) {
-                mutableState.value = State(userId = user.userId, error = "Could not load your training. Please retry.")
+                mutableState.value = State(userId = user.userId, error = R.string.home_student_load_error)
             }
         }
     }

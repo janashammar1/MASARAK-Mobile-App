@@ -1,6 +1,11 @@
 
 package sa.edu.iau.cshj.masarak.ui.screens.tasks
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
+import sa.edu.iau.cshj.masarak.data.DatabaseProvider
+import sa.edu.iau.cshj.masarak.data.repository.TaskRepository
+import sa.edu.iau.cshj.masarak.ui.viewmodel.AcademicReviewViewModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,200 +24,52 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import sa.edu.iau.cshj.masarak.data.entity.TaskAttachmentEntity
-import sa.edu.iau.cshj.masarak.data.entity.TaskReviewEntity
 import sa.edu.iau.cshj.masarak.data.entity.TaskSubmissionEntity
 import sa.edu.iau.cshj.masarak.ui.screens.people.*
-import sa.edu.iau.cshj.masarak.ui.viewmodel.MasarakViewModelFactory
-import sa.edu.iau.cshj.masarak.ui.viewmodel.TaskViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 @Composable
-fun ReviewRelevanceScreen(
-    submissionId: Long = 0L,
-    reviewerId: Long? = null,
-    onBackClick: () -> Unit = {}
+fun ReviewRelevanceRoute(
+    submissionId: Long,
+    reviewerId: Long?,
+    onBackClick: () -> Unit
 ) {
-    val preview = LocalInspectionMode.current
-
-    if (preview) {
-        ReviewRelevanceLayout(
-            preview = true,
-            scrolled = false,
-            onBackClick = onBackClick
-        )
-        return
+    val model = viewModel<AcademicReviewViewModel>(key = "academic-review-$reviewerId-$submissionId") {
+        AcademicReviewViewModel(TaskRepository(DatabaseProvider.db.taskDao()), submissionId, reviewerId ?: 0L)
     }
-
-    val taskViewModel: TaskViewModel =
-        viewModel(factory = MasarakViewModelFactory())
-
-    val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    val selectedSubmission by
-    taskViewModel.selectedSubmission.collectAsState()
-
-    val attachmentsMap by
-    taskViewModel.attachments.collectAsState()
-
-    val reviewsMap by
-    taskViewModel.reviews.collectAsState()
-
-    val submission = selectedSubmission
-        ?.takeIf { it.submissionId == submissionId }
-
-    val attachments = attachmentsMap[submissionId].orEmpty()
-
-    val academicReview = reviewsMap[submissionId]
-        .orEmpty()
-        .filter {
-            it.reviewStage.equals("Academic", ignoreCase = true)
-        }
-        .maxByOrNull { it.reviewedAt }
-
-    var selectedDecision by remember(submissionId) {
-        mutableStateOf("Partially Relevant")
-    }
-
-    var comment by remember(submissionId) {
-        mutableStateOf("")
-    }
-
-    var isSaving by remember(submissionId) {
-        mutableStateOf(false)
-    }
-
-    LaunchedEffect(submissionId) {
-        if (submissionId > 0L) {
-            taskViewModel.loadSubmission(submissionId)
-            taskViewModel.loadAttachments(submissionId)
-            taskViewModel.loadReviews(submissionId)
+    val state by model.state.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    val message = state.message?.let { stringResource(it) }
+    LaunchedEffect(message) {
+        if (message != null) {
+            snackbar.showSnackbar(message)
+            model.clearMessage()
         }
     }
-
-    LaunchedEffect(academicReview) {
-        selectedDecision =
-            academicReview?.decision ?: "Partially Relevant"
-
-        comment = academicReview?.comment.orEmpty()
-    }
-
-    ReviewRelevanceLayout(
+    ReviewRelevanceScreen(
         preview = false,
         scrolled = false,
         onBackClick = onBackClick,
-        submission = submission,
-        attachments = attachments,
-        selectedDecision = selectedDecision,
-        onDecisionChange = {
-            selectedDecision = it
-        },
-        comment = comment,
-        onCommentChange = {
-            comment = it
-        },
-        isSaving = isSaving,
-        snackbarHostState = snackbarHostState,
-        onSave = {
-            when {
-                submissionId <= 0L -> {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            "Submission ID is missing."
-                        )
-                    }
-                }
-
-                submission == null -> {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            "The selected submission could not be loaded."
-                        )
-                    }
-                }
-
-                reviewerId == null || reviewerId <= 0L -> {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            "Unable to identify the current supervisor."
-                        )
-                    }
-                }
-
-                selectedDecision !in listOf(
-                    "Relevant",
-                    "Partially Relevant",
-                    "Not Relevant"
-                ) -> {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            "Please select a valid review decision."
-                        )
-                    }
-                }
-
-                selectedDecision != "Relevant" && comment.isBlank() -> {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            "Please add a note for this decision."
-                        )
-                    }
-                }
-
-                isSaving -> Unit
-
-                else -> {
-                    scope.launch {
-                        isSaving = true
-
-                        try {
-                            taskViewModel.saveAcademicReview(
-                                TaskReviewEntity(
-                                    submissionId = submissionId,
-                                    reviewerId = reviewerId,
-                                    reviewStage = "Academic",
-                                    decision = selectedDecision,
-                                    comment = comment.trim()
-                                        .ifBlank { null },
-                                    reviewedAt = System.currentTimeMillis()
-                                )
-                            )
-
-                            taskViewModel.loadReviews(submissionId)
-
-                            snackbarHostState.showSnackbar(
-                                "Review saved successfully."
-                            )
-
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-
-                        } catch (exception: Exception) {
-                            snackbarHostState.showSnackbar(
-                                "Could not save review. Please try again."
-                            )
-
-                        } finally {
-                            isSaving = false
-                        }
-                    }
-                }
-            }
-        }
+        submission = state.details?.submission,
+        attachments = state.details?.attachments.orEmpty(),
+        selectedDecision = state.decision,
+        onDecisionChange = model::choose,
+        comment = state.comment,
+        onCommentChange = model::edit,
+        isSaving = state.saving,
+        snackbarHostState = snackbar,
+        onSave = model::save
     )
 }
 
 @Composable
-private fun ReviewRelevanceLayout(
+private fun ReviewRelevanceScreen(
     preview: Boolean,
     scrolled: Boolean,
     onBackClick: () -> Unit = {},
@@ -295,7 +152,7 @@ private fun ReviewRelevanceLayout(
                 Spacer(Modifier.height(23.dp))
 
                 PeopleText(
-                    "REVIEW",
+                    stringResource(R.string.task_details_review),
                     12,
                     PeopleMuted,
                     bold = true
@@ -304,7 +161,7 @@ private fun ReviewRelevanceLayout(
                 Spacer(Modifier.height(14.dp))
 
                 PeopleText(
-                    "How well does it fit the major?",
+                    stringResource(R.string.review_relevance_how_well_does_it_fit_the_major),
                     15,
                     bold = true
                 )
@@ -351,7 +208,7 @@ private fun ReviewRelevanceLayout(
                 Spacer(Modifier.height(10.dp))
 
                 PeopleText(
-                    "Review note",
+                    stringResource(R.string.review_relevance_review_note),
                     12,
                     bold = true
                 )
@@ -365,7 +222,7 @@ private fun ReviewRelevanceLayout(
                         .fillMaxWidth()
                         .heightIn(min = 95.dp),
                     placeholder = {
-                        Text("Write your feedback here...")
+                        Text(stringResource(R.string.review_relevance_write_your_feedback_here))
                     },
                     enabled = !preview,
                     shape = RoundedCornerShape(13.dp),
@@ -378,7 +235,7 @@ private fun ReviewRelevanceLayout(
                 Spacer(Modifier.height(8.dp))
 
                 PeopleText(
-                    "Required for Partially Relevant and Not Relevant.",
+                    stringResource(R.string.review_relevance_required_for_partially_relevant_and_not_relevant),
                     11,
                     PeopleMuted
                 )
@@ -458,7 +315,7 @@ private fun RelevanceTask(
             RelevanceDivider()
 
             PeopleText(
-                "Description",
+                stringResource(R.string.task_details_description),
                 12,
                 PeopleMuted,
                 bold = true
@@ -476,7 +333,7 @@ private fun RelevanceTask(
             RelevanceDivider()
 
             PeopleText(
-                "Challenges",
+                stringResource(R.string.task_details_challenges),
                 12,
                 PeopleMuted,
                 bold = true
@@ -494,7 +351,7 @@ private fun RelevanceTask(
             RelevanceDivider()
 
             PeopleText(
-                "Evidence",
+                stringResource(R.string.task_details_evidence),
                 12,
                 PeopleMuted,
                 bold = true
@@ -504,7 +361,7 @@ private fun RelevanceTask(
 
             if (attachments.isEmpty()) {
                 PeopleText(
-                    "No attachments available.",
+                    stringResource(R.string.review_relevance_no_attachments_available),
                     12,
                     PeopleMuted
                 )
@@ -512,8 +369,14 @@ private fun RelevanceTask(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val context = androidx.compose.ui.platform.LocalContext.current
                     attachments.forEach { attachment ->
                         Row(
+                            modifier = Modifier.clickable {
+                                sa.edu.iau.cshj.masarak.ui.components.openLocalDocument(
+                                    context, attachment.fileRef, attachment.mimeType
+                                )
+                            },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -579,7 +442,7 @@ private fun RelevanceDivider() {
 @Composable
 private fun ReviewRelevancePreview() {
     MaterialTheme {
-        ReviewRelevanceLayout(
+        ReviewRelevanceScreen(
             preview = true,
             scrolled = false
         )
@@ -594,7 +457,7 @@ private fun ReviewRelevancePreview() {
 @Composable
 private fun ReviewRelevanceScrolledPreview() {
     MaterialTheme {
-        ReviewRelevanceLayout(
+        ReviewRelevanceScreen(
             preview = true,
             scrolled = true
         )

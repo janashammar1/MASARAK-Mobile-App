@@ -1,5 +1,7 @@
 package sa.edu.iau.cshj.masarak.ui.screens.onboarding
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.Brush
@@ -66,36 +68,55 @@ private val demoTaskRows = listOf(
     TaskDetails("Set up CI pipeline", "10 Sep", "3 h", "Team", "Started setting up the CI pipeline.", TaskStatus.INCOMPLETE) to "Incomplete"
 )
 
+data class TasksUiState(
+    val tasks: List<sa.edu.iau.cshj.masarak.data.entity.TaskEntity>,
+    val submissions: Map<Long, List<TaskSubmissionEntity>>,
+    val reviews: Map<Long, List<TaskReviewEntity>>,
+    val attachments: Map<Long, List<sa.edu.iau.cshj.masarak.data.entity.TaskAttachmentEntity>>
+)
+
+@Composable
+fun TasksRoute(
+    taskViewModel: TaskViewModel,
+    recordId: Long,
+    onTaskClick: (TaskDetails) -> Unit,
+    onAddTask: () -> Unit,
+    onBackClick: () -> Unit
+) {
+    val tasks by taskViewModel.tasks.collectAsState()
+    val submissions by taskViewModel.submissions.collectAsState()
+    val reviews by taskViewModel.reviews.collectAsState()
+    val attachments by taskViewModel.attachments.collectAsState()
+
+    LaunchedEffect(taskViewModel, recordId) { taskViewModel.loadTasks(recordId) }
+
+    TasksScreen(
+        state = TasksUiState(tasks, submissions, reviews, attachments),
+        onTaskClick = onTaskClick,
+        onAddTask = onAddTask,
+        onBackClick = onBackClick,
+        onTaskVisible = taskViewModel::loadSubmissions,
+        onSubmissionVisible = { id ->
+            taskViewModel.loadReviews(id)
+            taskViewModel.loadAttachments(id)
+        }
+    )
+}
+
 @Composable
 fun TasksScreen(
-    taskViewModel: TaskViewModel? = null,
-    recordId: Long? = null,
+    state: TasksUiState? = null,
     onTaskClick: (TaskDetails) -> Unit = {},
     onAddTask: () -> Unit = {},
     onBackClick: () -> Unit = {},
+    onTaskVisible: (Long) -> Unit = {},
+    onSubmissionVisible: (Long) -> Unit = {},
     previewFrame: Boolean = false,
     previewScrolled: Boolean = false
 ) {
-    val tasks by (
-            taskViewModel?.tasks?.collectAsState()
-                ?: remember { mutableStateOf(emptyList()) }
-            )
-
-    val submissions by (
-            taskViewModel?.submissions?.collectAsState()
-                ?: remember { mutableStateOf(emptyMap()) }
-            )
-
-    val reviews by (
-            taskViewModel?.reviews?.collectAsState()
-                ?: remember { mutableStateOf(emptyMap()) }
-            )
-
-    LaunchedEffect(taskViewModel, recordId) {
-        if (taskViewModel != null && recordId != null) {
-            taskViewModel.loadTasks(recordId)
-        }
-    }
+    val tasks = state?.tasks.orEmpty()
+    val submissions = state?.submissions.orEmpty()
+    val reviews = state?.reviews.orEmpty()
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -135,14 +156,14 @@ fun TasksScreen(
                 ) {
                     Icon(
                         Icons.Default.Add,
-                        contentDescription = "Add task",
+                        contentDescription = stringResource(R.string.tasks_add_task),
                         modifier = Modifier.size(19.dp)
                     )
 
                     Spacer(modifier = Modifier.width(5.dp))
 
                     Text(
-                        "Add task",
+                        stringResource(R.string.tasks_add_task),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -178,7 +199,7 @@ fun TasksScreen(
             ) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.action_back),
                     tint = DeepNavy,
                     modifier = Modifier.size(21.dp).clickable(onClick = onBackClick)
                 )
@@ -186,7 +207,7 @@ fun TasksScreen(
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Text(
-                    text = "Tasks",
+                    text = stringResource(R.string.tasks_tasks),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = DeepNavy
@@ -194,7 +215,7 @@ fun TasksScreen(
             }
 
             when {
-                taskViewModel == null || recordId == null -> {
+                state == null -> {
                     val previousCardOffset = with(LocalDensity.current) { 94.dp.roundToPx() }
                     LazyColumn(
                         state = rememberLazyListState(
@@ -232,7 +253,7 @@ fun TasksScreen(
                         ) { task ->
 
                             LaunchedEffect(task.taskId) {
-                                taskViewModel.loadSubmissions(task.taskId)
+                                onTaskVisible(task.taskId)
                             }
 
                             val taskSubmissions =
@@ -248,9 +269,7 @@ fun TasksScreen(
                                 LaunchedEffect(
                                     latestSubmission.submissionId
                                 ) {
-                                    taskViewModel.loadReviews(
-                                        latestSubmission.submissionId
-                                    )
+                                    onSubmissionVisible(latestSubmission.submissionId)
                                 }
 
                                 val taskReviews =
@@ -264,8 +283,8 @@ fun TasksScreen(
                                     task = taskItem,
                                     onClick = {
                                         onTaskClick(
-                                            latestSubmission.toTaskDetails(
-                                                taskReviews
+                                            latestSubmission.toTaskDetails(taskReviews).copy(
+                                                attachments = state?.attachments?.get(latestSubmission.submissionId).orEmpty()
                                             )
                                         )
                                     }
@@ -380,7 +399,7 @@ private fun TaskCard(
 
             Icon(
                 imageVector = Icons.Default.ChevronRight,
-                contentDescription = "Task details",
+                contentDescription = stringResource(R.string.task_details_task_details),
                 tint = DeepNavy,
                 modifier = Modifier.size(19.dp)
             )
@@ -452,7 +471,7 @@ private fun StatusChip(status: String) {
         )
 
         Text(
-            text = status,
+            text = taskReviewLabel(status),
             fontSize = 12.sp,
             lineHeight = 16.sp,
             fontWeight = FontWeight.Bold,
@@ -478,7 +497,7 @@ private fun TaskSubmissionEntity.toTaskItem(
     )
 }
 
-private fun TaskSubmissionEntity.toTaskDetails(
+internal fun TaskSubmissionEntity.toTaskDetails(
     reviews: List<TaskReviewEntity>
 ): TaskDetails {
     val order = compareBy<TaskReviewEntity> { it.reviewedAt }

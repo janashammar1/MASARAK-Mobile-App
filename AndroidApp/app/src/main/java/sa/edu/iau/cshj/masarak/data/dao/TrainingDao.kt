@@ -214,4 +214,9 @@ interface TrainingDao {
         ORDER BY supervisor_links.requestedAt DESC
     """)
     fun observeSupervisorsForRecord(recordId: Long): Flow<List<RecordSupervisorRow>>
+    @Query("SELECT * FROM training_weeks WHERE weekId = :weekId")
+    suspend fun notificationWeek(weekId: Long): TrainingWeekEntity?
+
+    @Query("SELECT * FROM supervisor_links WHERE linkId = :linkId")
+    suspend fun notificationLink(linkId: Long): SupervisorLinkEntity?
 }

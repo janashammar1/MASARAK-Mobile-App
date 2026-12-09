@@ -1,5 +1,8 @@
 package sa.edu.iau.cshj.masarak.ui.screens.onboarding
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.data.entity.TaskAttachmentEntity
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +27,12 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.viewmodel.compose.viewModel
+import sa.edu.iau.cshj.masarak.ui.viewmodel.MasarakViewModelFactory
+import sa.edu.iau.cshj.masarak.ui.viewmodel.TaskViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,6 +68,7 @@ data class TaskDetails(
     val challenges: String = "",
 
     val evidence: List<String> = emptyList(),
+    val attachments: List<sa.edu.iau.cshj.masarak.data.entity.TaskAttachmentEntity> = emptyList(),
     val submissionId: Long? = null,
     val reviewStatusLabel: String = "Waiting for Field Review"
 )
@@ -76,10 +86,43 @@ internal val sampleTask = TaskDetails(
 )
 
 @Composable
+fun TaskDetailsRoute(
+    submissionId: Long,
+    studentId: Long,
+    onBackClick: () -> Unit,
+    onEditClick: () -> Unit
+) {
+    val model: TaskViewModel = viewModel(
+        key = "student-task-details-$studentId-$submissionId",
+        factory = MasarakViewModelFactory()
+    )
+    val state by model.studentDetails.collectAsState()
+    LaunchedEffect(model, submissionId, studentId) { model.loadStudentDetails(submissionId, studentId) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val details = state.details
+    if (details == null) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(24.dp)) {
+            Text(stringResource(if (state.loading) R.string.field_review_loading else R.string.field_review_not_found))
+            TextButton(onClick = onBackClick) { Text(stringResource(R.string.action_back)) }
+        }
+    } else {
+        TaskDetailsScreen(
+            task = details.submission.toTaskDetails(details.reviews).copy(attachments = details.attachments),
+            onBackClick = onBackClick,
+            onEditClick = onEditClick,
+            onOpenAttachment = { attachment ->
+                sa.edu.iau.cshj.masarak.ui.components.openLocalDocument(context, attachment.fileRef, attachment.mimeType)
+            }
+        )
+    }
+}
+
+@Composable
 fun TaskDetailsScreen(
     task: TaskDetails = sampleTask,
     onBackClick: () -> Unit = {},
-    onEditClick: () -> Unit = {}
+    onEditClick: () -> Unit = {},
+    onOpenAttachment: (TaskAttachmentEntity) -> Unit = {}
 ) {
     Scaffold(
         containerColor = Color(0xFFF7F7F3)
@@ -101,7 +144,7 @@ fun TaskDetailsScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(R.string.action_back),
                         tint = DeepNavy,
                         modifier = Modifier
                             .size(24.dp)
@@ -111,7 +154,7 @@ fun TaskDetailsScreen(
                     Spacer(modifier = Modifier.width(14.dp))
 
                     Text(
-                        text = "Task details",
+                        text = stringResource(R.string.task_details_task_details),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = DeepNavy
@@ -120,12 +163,12 @@ fun TaskDetailsScreen(
             }
 
             item {
-                TaskInformationCard(task)
+                TaskInformationCard(task, onOpenAttachment)
             }
 
             item {
                 Text(
-                    text = "REVIEW",
+                    text = stringResource(R.string.task_details_review),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = DeepNavy,
@@ -148,7 +191,7 @@ fun TaskDetailsScreen(
 }
 
 @Composable
-private fun TaskInformationCard(task: TaskDetails) {
+private fun TaskInformationCard(task: TaskDetails, onOpenAttachment: (TaskAttachmentEntity) -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -174,8 +217,12 @@ private fun TaskInformationCard(task: TaskDetails) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MetadataItem(Icons.Default.CalendarToday, task.date)
-                MetadataItem(Icons.Default.AccessTime, task.hours)
-                MetadataItem(Icons.Default.PersonOutline, task.type)
+                MetadataItem(Icons.Default.AccessTime, stringResource(R.string.task_duration_hours, task.hours.removeSuffix("h")))
+                MetadataItem(Icons.Default.PersonOutline, when (task.type) {
+                    "Individual" -> stringResource(R.string.task_type_individual)
+                    "Team" -> stringResource(R.string.task_type_team)
+                    else -> task.type
+                })
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -183,7 +230,7 @@ private fun TaskInformationCard(task: TaskDetails) {
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "Description",
+                text = stringResource(R.string.task_details_description),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = DeepNavy
@@ -204,7 +251,7 @@ private fun TaskInformationCard(task: TaskDetails) {
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "Challenges",
+                    text = stringResource(R.string.task_details_challenges),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = DeepNavy
@@ -219,13 +266,13 @@ private fun TaskInformationCard(task: TaskDetails) {
                 )
             }
 
-            if (task.evidence.isNotEmpty()) {
+            if (task.evidence.isNotEmpty() || task.attachments.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 DividerLine()
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "Evidence",
+                    text = stringResource(R.string.task_details_evidence),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = DeepNavy
@@ -240,7 +287,12 @@ private fun TaskInformationCard(task: TaskDetails) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    task.evidence.forEach { file ->
+                    val entries = if (task.attachments.isEmpty()) {
+                        task.evidence.map { it to null }
+                    } else {
+                        task.attachments.map { it.fileName to it }
+                    }
+                    entries.forEach { (file, attachment) ->
 
                         val fileIcon = when {
                             file.endsWith(".png", ignoreCase = true) ||
@@ -260,6 +312,11 @@ private fun TaskInformationCard(task: TaskDetails) {
                                     Color(0xFFF0EFE7),
                                     RoundedCornerShape(8.dp)
                                 )
+                                .clickable(enabled = attachment != null) {
+                                    if (attachment != null) {
+                                        onOpenAttachment(attachment)
+                                    }
+                                }
                                 .padding(
                                     horizontal = 9.dp,
                                     vertical = 7.dp
@@ -333,7 +390,7 @@ private fun ReviewSection(
             ReviewCard(
                 color = Color(0xFFFFD98A),
                 icon = Icons.Default.Assignment,
-                title = "Returned for Updates",
+                title = stringResource(R.string.task_returned),
                 message = task.reviewComment
             )
 
@@ -359,7 +416,7 @@ private fun ReviewSection(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Text(
-                    "Edit and resubmit",
+                    stringResource(R.string.task_details_edit_and_resubmit),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -370,11 +427,11 @@ private fun ReviewSection(
             ReviewCard(
                 color = Color(0xFFE5E3EF),
                 icon = Icons.Default.Schedule,
-                title = task.reviewStatusLabel,
+                title = taskReviewLabel(task.reviewStatusLabel),
                 message = if (task.reviewStatusLabel == "Waiting for Academic Review") {
-                    "Approved by the field supervisor. Awaiting academic review."
+                    stringResource(R.string.task_field_approved_awaiting_academic)
                 } else {
-                    "Awaiting review by the field supervisor."
+                    stringResource(R.string.task_awaiting_field)
                 }
             )
 
@@ -384,7 +441,7 @@ private fun ReviewSection(
                 ReviewCard(
                     color = Color(0xFFFFE4A6),
                     icon = Icons.Default.Badge,
-                    title = "Field Supervisor",
+                    title = stringResource(R.string.role_field_supervisor),
                     message = task.supervisorComment,
                     time = task.supervisorTime
                 )
@@ -395,7 +452,7 @@ private fun ReviewSection(
             ReviewCard(
                 color = Color(0xFFFFD98A),
                 icon = Icons.Default.Contrast,
-                title = "Partially Relevant",
+                title = stringResource(R.string.task_partially_relevant),
                 message = task.reviewComment
             )
 
@@ -405,7 +462,7 @@ private fun ReviewSection(
                 ReviewCard(
                     color = Color(0xFFFFE4A6),
                     icon = Icons.Default.Badge,
-                    title = "Field Supervisor",
+                    title = stringResource(R.string.role_field_supervisor),
                     message = task.supervisorComment,
                     time = task.supervisorTime
                 )
@@ -416,7 +473,7 @@ private fun ReviewSection(
             ReviewCard(
                 color = Color(0xFFFFDAD6),
                 icon = Icons.Default.Cancel,
-                title = "Not Relevant",
+                title = stringResource(R.string.task_not_relevant),
                 message = task.reviewComment
             )
 
@@ -426,7 +483,7 @@ private fun ReviewSection(
                 ReviewCard(
                     color = Color(0xFFFFE4A6),
                     icon = Icons.Default.Badge,
-                    title = "Field Supervisor",
+                    title = stringResource(R.string.role_field_supervisor),
                     message = task.supervisorComment,
                     time = task.supervisorTime
                 )
@@ -437,14 +494,14 @@ private fun ReviewSection(
             ReviewCard(
                 color = Color(0xFFFFDAD6),
                 icon = Icons.Default.Cancel,
-                title = "Incomplete",
+                title = stringResource(R.string.task_incomplete),
                 message = task.reviewComment
             )
 
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "This task won't count this time. Use the feedback for your next one.",
+                text = stringResource(R.string.task_details_this_task_won_t_count_this_time_use_the_feedback_for),
                 fontSize = 12.sp,
                 color = Color(0xFF444444),
                 lineHeight = 16.sp,
@@ -456,7 +513,7 @@ private fun ReviewSection(
             ReviewCard(
                 color = Color(0xFFC7ECC5),
                 icon = Icons.Default.CheckCircle,
-                title = "Relevant",
+                title = stringResource(R.string.task_relevant),
                 message = task.reviewComment
             )
         }
@@ -545,3 +602,18 @@ private fun TaskDetailsPreview() {
 
 
 
+
+@Composable
+internal fun taskReviewLabel(label: String): String {
+    val resource = when (label) {
+        "Returned for Updates" -> R.string.task_returned
+        "Incomplete" -> R.string.task_incomplete
+        "Relevant" -> R.string.task_relevant
+        "Partially Relevant" -> R.string.task_partially_relevant
+        "Not Relevant" -> R.string.task_not_relevant
+        "Waiting for Field Review" -> R.string.task_waiting_field
+        "Waiting for Academic Review" -> R.string.task_waiting_academic
+        else -> return label
+    }
+    return stringResource(resource)
+}

@@ -1,5 +1,8 @@
 package sa.edu.iau.cshj.masarak.ui.screens.tasks
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -48,24 +51,23 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import android.widget.Toast
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.runtime.collectAsState
+import sa.edu.iau.cshj.masarak.R
+import sa.edu.iau.cshj.masarak.ui.viewmodel.TaskFormUiState
+import sa.edu.iau.cshj.masarak.ui.viewmodel.TaskFormViewModel
 import androidx.activity.compose.rememberLauncherForActivityResult
+import sa.edu.iau.cshj.masarak.ui.components.retainLocalDocument
+import sa.edu.iau.cshj.masarak.ui.components.readLocalDocumentDetails
 import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import sa.edu.iau.cshj.masarak.data.DatabaseProvider
 import sa.edu.iau.cshj.masarak.data.repository.TaskRepository
-import androidx.compose.runtime.remember
 import sa.edu.iau.cshj.masarak.data.entity.TaskEntity
-import sa.edu.iau.cshj.masarak.data.entity.TaskSubmissionEntity
 import sa.edu.iau.cshj.masarak.data.entity.TaskAttachmentEntity
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.outlined.Close
 private val TaskNavy = Color(0xFF0C0D45)
 private val TaskPaper = Color(0xFFF7F6F5)
@@ -74,266 +76,42 @@ private val TaskLine = Color(0xFFD9DADF)
 @Composable
 
 
-fun AddEditTaskScreen(
-    onBackClick: () -> Unit = {},
-    recordId: Long? = null,
+fun AddEditTaskRoute(
+    onBackClick: () -> Unit,
+    recordId: Long?,
     submissionId: Long? = null
-) = StudentTaskForm(
-    onBackClick = onBackClick,
-    recordId = recordId,
-    submissionId = submissionId
-)
-
-
-
-@Composable
-internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, dateFocused: Boolean = false, showEvidenceRow: Boolean = true, onBackClick: () -> Unit = {},recordId: Long? = null,
-                             submissionId: Long? = null) {
-    var overlay by rememberSaveable { mutableStateOf("") }
-    var taskTitle by rememberSaveable {
-        mutableStateOf("")
+) {
+    val model = viewModel<TaskFormViewModel>(key = "task-form-$recordId-$submissionId") {
+        TaskFormViewModel(TaskRepository(DatabaseProvider.db.taskDao()), recordId, submissionId)
     }
-    var timeSpent by rememberSaveable {
-        mutableStateOf("")
-    }
-
-    var description by rememberSaveable {
-        mutableStateOf("")
-    }
-    var challenges by rememberSaveable {
-        mutableStateOf("")
-    }
-
-    var taskType by rememberSaveable {
-        mutableStateOf("Individual")
-    }
-    var selectedDate by rememberSaveable {
-        mutableStateOf<Long?>(null)
-    }
-
-    var selectedAttachmentUri by rememberSaveable {
-        mutableStateOf<Uri?>(null)
-    }
+    val state by model.state.collectAsState()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    val taskRepository = remember(context) {
-        DatabaseProvider.initialize(context.applicationContext)
-        TaskRepository(DatabaseProvider.db.taskDao())
+    val resolver = context.applicationContext.contentResolver
+    val attachmentFallback = stringResource(R.string.task_attachment)
+    LaunchedEffect(state.saved, state.error) {
+        if (state.saved) onBackClick()
+        state.error?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
-    var isLoadingTask by remember(submissionId) {
-        mutableStateOf(submissionId != null)
-    }
-    var savedAttachments by remember(submissionId) {
-
-        mutableStateOf<List<TaskAttachmentEntity>>(emptyList())
-    }
-
-    var removedAttachmentIds by remember(submissionId) {
-        mutableStateOf<Set<Long>>(emptySet())
-    }
-
-    var isSubmitting by remember { mutableStateOf(false) }
-
-    LaunchedEffect(submissionId) {
-        if (submissionId != null) {
-            isLoadingTask = true
-
-            try {
-                val submission = withContext(Dispatchers.IO) {
-                    taskRepository.getSubmissionById(submissionId)
-                }
-
-                savedAttachments = withContext(Dispatchers.IO) {
-                    taskRepository.getAttachmentsForSubmission(submissionId).first()
-                }
-
-                if (submission != null) {
-                    taskTitle = submission.title
-                    selectedDate = submission.taskDate
-                    timeSpent = (submission.durationMinutes / 60.0)
-                        .toString()
-                        .removeSuffix(".0")
-                    taskType = submission.taskType
-                    description = submission.description
-                    challenges = submission.challenges.orEmpty()
-                }
-            } finally {
-                isLoadingTask = false
-            }
-        }
-    }
-
-
-    val activeRecordId = recordId
-
-
-    val isFormValid =
-        taskTitle.isNotBlank() &&
-                selectedDate != null &&
-                (timeSpent.toDoubleOrNull()?.let { it > 0 } == true) &&
-                description.isNotBlank() &&
-                (submissionId != null || (activeRecordId != null && activeRecordId > 0))
-    fun submitTask() {
-        val validRecordId = activeRecordId
-        val validDate = selectedDate ?: return
-        val hours = timeSpent.toDoubleOrNull() ?: return
-
-        if (!isFormValid) return
-        if (isSubmitting) return
-        isSubmitting = true
-        scope.launch {
-            try {
-
-                if (submissionId != null) {
-                    val newAttachment = selectedAttachmentUri?.let { uri ->
-                        withContext(Dispatchers.IO) {
-                            val resolver = context.contentResolver
-
-                            val fileName = resolver.query(
-                                uri,
-                                arrayOf(OpenableColumns.DISPLAY_NAME),
-                                null, null, null
-                            )?.use { cursor ->
-                                if (cursor.moveToFirst()) cursor.getString(0)
-                                else null
-                            } ?: "Attachment"
-
-                            val mimeType = resolver.getType(uri)
-                                ?: "application/octet-stream"
-
-                            val sizeBytes = resolver.openAssetFileDescriptor(uri, "r")
-                                ?.use { it.length }
-                                ?.takeIf { it >= 0L }
-                                ?: 0L
-
-                            TaskAttachmentEntity(
-                                submissionId = 0L,
-                                fileName = fileName,
-                                mimeType = mimeType,
-                                sizeBytes = sizeBytes,
-                                fileRef = uri.toString()
-                            )
-                        }
-                    }
-
-                    taskRepository.resubmitTask(
-                        existingSubmissionId = submissionId,
-                        updatedSubmission = TaskSubmissionEntity(
-                            taskId = 0L,
-                            attemptNo = 1,
-                            title = taskTitle.trim(),
-                            taskDate = validDate,
-                            durationMinutes = (hours * 60).toInt(),
-                            taskType = taskType,
-                            description = description.trim(),
-                            challenges = challenges.trim().ifBlank { null },
-                            submittedAt = System.currentTimeMillis()
-                        ),
-                        removedAttachmentIds = removedAttachmentIds,
-                        newAttachment = newAttachment
-                    )
-
-                    onBackClick()
-                    return@launch
-                }
-
-
-
-                val newRecordId = validRecordId ?: return@launch
-
-                val attachment = selectedAttachmentUri?.let { uri ->
-                    withContext(Dispatchers.IO) {
-                        val resolver = context.contentResolver
-
-                        val fileName = resolver.query(
-                            uri,
-                            arrayOf(OpenableColumns.DISPLAY_NAME),
-                            null,
-                            null,
-                            null
-                        )?.use { cursor ->
-                            if (cursor.moveToFirst()) cursor.getString(0)
-                            else null
-                        } ?: "Attachment"
-
-                        val mimeType = resolver.getType(uri)
-                            ?: "application/octet-stream"
-
-                        val sizeBytes = resolver.openAssetFileDescriptor(uri, "r")
-                            ?.use { it.length }
-                            ?.takeIf { it >= 0L }
-                            ?: 0L
-
-                        TaskAttachmentEntity(
-                            submissionId = 0L,
-                            fileName = fileName,
-                            mimeType = mimeType,
-                            sizeBytes = sizeBytes,
-                            fileRef = uri.toString()
-                        )
-                    }
-                }
-
-                taskRepository.saveNewTask(
-                    recordId = newRecordId,
-                    submission = TaskSubmissionEntity(
-                        taskId = 0L,
-                        attemptNo = 1,
-                        title = taskTitle.trim(),
-                        taskDate = validDate,
-                        durationMinutes = (hours * 60).toInt(),
-                        taskType = taskType,
-                        description = description.trim(),
-                        challenges = challenges.trim().ifBlank { null },
-                        submittedAt = System.currentTimeMillis()
-                    ),
-                    attachment = attachment
+    val onDocument: (Uri) -> Unit = { uri ->
+        if (retainLocalDocument(context, uri)) {
+            model.readAttachment {
+                val document = readLocalDocumentDetails(resolver, uri, attachmentFallback)
+                TaskAttachmentEntity(
+                    submissionId = 0L,
+                    fileName = document.name,
+                    mimeType = document.mimeType,
+                    sizeBytes = document.sizeBytes,
+                    fileRef = uri.toString()
                 )
-
-
-                onBackClick()
-
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-
-                android.util.Log.e("MASARAK_TASK", "Failed to save task", e)
-
-                android.widget.Toast.makeText(
-                    context,
-                    "Failed to save task. Please try again.",
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
-            } finally {
-
-                isSubmitting = false
             }
         }
     }
-    val attachmentName = selectedAttachmentUri?.let { uri ->
-        context.contentResolver.query(
-            uri,
-            arrayOf(OpenableColumns.DISPLAY_NAME),
-            null,
-            null,
-            null
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                cursor.getString(0)
-            } else {
-                null
-            }
-        }
-    }
+    var overlay by rememberSaveable { mutableStateOf("") }
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            context.contentResolver.takePersistableUriPermission(
-                uri,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-            selectedAttachmentUri = uri
+            onDocument(uri)
             overlay = ""
         }
     }
@@ -342,11 +120,7 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            context.contentResolver.takePersistableUriPermission(
-                uri,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-            selectedAttachmentUri = uri
+            onDocument(uri)
             overlay = ""
         }
     }
@@ -356,7 +130,7 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
         "date" -> DatePickerDialog(
             onDismiss = { overlay = "" },
             onDateSelected = { date ->
-                selectedDate = date
+                model.update { draft -> draft.copy(date = date) }
                 overlay = ""
             }
         )
@@ -379,6 +153,42 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
             }
         )
     }
+    StudentTaskForm(
+        onBackClick = onBackClick,
+        submissionId = submissionId,
+        state = state,
+        onChange = model::update,
+        onSubmit = model::save,
+        dateFocused = overlay == "date",
+        onPickDate = { overlay = "date" },
+        onPickAttachment = { overlay = "attachment" }
+    )
+}
+
+@Composable
+internal fun StudentTaskForm(
+    filled: Boolean = true,
+    scrolled: Boolean = false,
+    dateFocused: Boolean = false,
+    showEvidenceRow: Boolean = true,
+    onBackClick: () -> Unit = {},
+    submissionId: Long? = null,
+    state: TaskFormUiState = TaskFormUiState(),
+    onChange: ((TaskFormUiState) -> TaskFormUiState) -> Unit = {},
+    onSubmit: () -> Unit = {},
+    onPickDate: () -> Unit = {},
+    onPickAttachment: () -> Unit = {}
+) {
+    val taskTitle = state.title
+    val timeSpent = state.hours
+    val description = state.description
+    val challenges = state.challenges
+    val taskType = state.type
+    val selectedDate = state.date
+    val attachmentName = state.attachment?.fileName
+    val removeAttachment = stringResource(R.string.task_remove_attachment)
+    val savedAttachments = state.savedAttachments
+    val removedAttachmentIds = state.removedAttachmentIds
     Column(
         Modifier.fillMaxSize().background(
             Brush.verticalGradient(0f to Color(0xFFE2ECF9), .24f to TaskPaper, 1f to TaskPaper)
@@ -388,9 +198,9 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Outlined.ArrowBack, "Back", tint = TaskNavy, modifier = Modifier.size(21.dp).clickable(onClick = onBackClick))
+            Icon(Icons.Outlined.ArrowBack, stringResource(R.string.action_back), tint = TaskNavy, modifier = Modifier.size(21.dp).clickable(onClick = onBackClick))
             Spacer(Modifier.width(17.dp))
-            Text("Add task", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TaskNavy)
+            Text(stringResource(R.string.tasks_add_task), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TaskNavy)
         }
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -398,18 +208,18 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
             verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
             if (!scrolled) {
-                Text("Add a task after you complete it.", fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFF55555F))
+                Text(stringResource(R.string.add_edit_task_add_a_task_after_you_complete_it), fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFF55555F))
 
                 Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    TaskLabel("Task title")
+                    TaskLabel(stringResource(R.string.add_edit_task_task_title))
 
                     OutlinedTextField(
                         value = taskTitle,
-                        onValueChange = { taskTitle = it },
+                        onValueChange = { onChange { draft -> draft.copy(title = it) } },
                         placeholder = {
-                            Text("e.g. Build the sign-up form")
+                            Text(stringResource(R.string.add_edit_task_e_g_build_the_sign_up_form))
                         },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
@@ -420,7 +230,7 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f)) {
-                    TaskField("Date completed",
+                    TaskField(stringResource(R.string.task_form_date_completed),
                         selectedDate?.let { date ->
                             Instant.ofEpochMilli(date)
                                 .atZone(ZoneId.systemDefault())
@@ -430,26 +240,26 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
                                         Locale.ENGLISH
                                     )
                                 )
-                        } ?: "Select date"
-                        , filled = selectedDate != null, icon = Icons.Outlined.CalendarToday, focused = dateFocused || overlay == "date", onClick = { overlay = "date" })
+                        } ?: stringResource(R.string.task_form_select_date)
+                        , filled = selectedDate != null, icon = Icons.Outlined.CalendarToday, focused = dateFocused, onClick = onPickDate)
                 }
                 Box(Modifier.weight(1f)) {
 
                     Column(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        TaskLabel("Time spent")
+                        TaskLabel(stringResource(R.string.add_edit_task_time_spent))
 
                         OutlinedTextField(
                             value = timeSpent,
                             onValueChange = { newValue ->
                                 if (newValue.isEmpty() ||
                                     newValue.matches(Regex("\\d*\\.?\\d*"))) {
-                                    timeSpent = newValue
+                                    onChange { draft -> draft.copy(hours = newValue) }
                                 }
                             },
-                            placeholder = { Text("0") },
-                            suffix = { Text("h") },
+                            placeholder = { Text(stringResource(R.string.task_hours_placeholder)) },
+                            suffix = { Text(stringResource(R.string.hours_unit_short)) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             shape = RoundedCornerShape(15.dp),
@@ -461,20 +271,20 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Done as", color = TaskNavy, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text(stringResource(R.string.add_edit_task_done_as), color = TaskNavy, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(25.dp)) {
 
 
                     TaskType(
-                        label = "Individual",
+                        label = stringResource(R.string.task_type_individual),
                         selected = taskType == "Individual",
-                        onClick = { taskType = "Individual" }
+                        onClick = { onChange { draft -> draft.copy(type = "Individual") } }
                     )
 
                     TaskType(
-                        label = "Team",
+                        label = stringResource(R.string.task_type_team),
                         selected = taskType == "Team",
-                        onClick = { taskType = "Team" }
+                        onClick = { onChange { draft -> draft.copy(type = "Team") } }
                     )
 
 
@@ -484,13 +294,13 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
             Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                TaskLabel("Description")
+                TaskLabel(stringResource(R.string.task_details_description))
 
                 OutlinedTextField(
                     value = description,
-                    onValueChange = { description = it },
+                    onValueChange = { onChange { draft -> draft.copy(description = it) } },
                     placeholder = {
-                        Text("What did you do, and how?")
+                        Text(stringResource(R.string.add_edit_task_what_did_you_do_and_how))
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -504,13 +314,13 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
             Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                TaskLabel("Challenges", optional = true)
+                TaskLabel(stringResource(R.string.task_details_challenges), optional = true)
 
                 OutlinedTextField(
                     value = challenges,
-                    onValueChange = { challenges = it },
+                    onValueChange = { onChange { draft -> draft.copy(challenges = it) } },
                     placeholder = {
-                        Text("Anything that made it harder?")
+                        Text(stringResource(R.string.add_edit_task_anything_that_made_it_harder))
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -520,13 +330,13 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                TaskLabel("Evidence", optional = true)
+                TaskLabel(stringResource(R.string.task_details_evidence), optional = true)
                 if (showEvidenceRow) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(onClick = { overlay = "attachment" }, shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, TaskLine)) {
+                    Surface(onClick = { if (!state.readingAttachment) onPickAttachment() }, shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, TaskLine)) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.AttachFile, null, Modifier.size(15.dp), tint = TaskNavy)
                             Spacer(Modifier.width(6.dp))
-                            Text("Add attachment", color = TaskNavy, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.add_attachment_sheet_add_attachment), color = TaskNavy, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -557,13 +367,12 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
 
                                 IconButton(
                                     onClick = {
-                                        removedAttachmentIds =
-                                            removedAttachmentIds + attachment.attachmentId
+                                        onChange { draft -> draft.copy(removedAttachmentIds = draft.removedAttachmentIds + attachment.attachmentId) }
                                     }
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Close,
-                                        contentDescription = "Remove attachment",
+                                        contentDescription = stringResource(R.string.add_edit_task_remove_attachment),
                                         tint = Color.Red
                                     )
                                 }
@@ -572,13 +381,13 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
                         }
                     }
 
-                    if (selectedAttachmentUri != null) Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp), color = Color.Transparent, border = BorderStroke(1.dp, Color(0xFFE1DFDB))) {
+                    if (state.attachment != null) Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp), color = Color.Transparent, border = BorderStroke(1.dp, Color(0xFFE1DFDB))) {
                         Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Image, null, Modifier.size(14.dp), tint = Color(0xFF00696E))
                             Spacer(Modifier.width(5.dp))
 
                             Text(
-                                text = attachmentName ?: "Attachment",
+                                text = attachmentName ?: stringResource(R.string.task_attachment),
                                 modifier = Modifier.weight(1f),
                                 color = TaskNavy,
                                 fontSize = 11.sp,
@@ -589,8 +398,8 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
 
                             Text(
                                 text = "×",
-                                modifier = Modifier.clickable {
-                                    selectedAttachmentUri = null
+                                modifier = Modifier.semantics { contentDescription = removeAttachment }.clickable {
+                                    onChange { draft -> draft.copy(attachment = null) }
                                 },
                                 color = TaskNavy,
                                 fontSize = 13.sp
@@ -603,23 +412,23 @@ internal fun StudentTaskForm(filled: Boolean = true, scrolled: Boolean = false, 
         Surface(color = Color.White) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (filled) "Ready to send. Eng. Khalid will review it next." else "Add a title to continue",
+                Text(stringResource(if (state.canSave) R.string.task_form_ready else R.string.task_form_title_required),
                     color = Color(0xFF55555F), fontSize = 11.sp)
                 Spacer(Modifier.height(6.dp))
                 Button(
-                    onClick = { submitTask() },
-                    enabled = filled && isFormValid && !isLoadingTask && !isSubmitting,
+                    onClick = { onSubmit() },
+                    enabled = filled && state.canSave && !state.loading && !state.saving && !state.readingAttachment,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = TaskNavy)) {
                     Icon(Icons.Outlined.Send, null, Modifier.size(15.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Submit task", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.add_edit_task_submit_task), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
         Box(Modifier.fillMaxWidth().background(TaskNavy).navigationBarsPadding()) {
-            AppBottomBar(selectedItem = BottomBarItem.Home, thirdTabLabel = "My Training", chatUnreadCount = 2)
+            AppBottomBar(selectedItem = BottomBarItem.Home, thirdTabLabel = stringResource(R.string.nav_my_training))
         }
     }
 }
@@ -649,12 +458,13 @@ private fun TaskField(label: String, value: String, filled: Boolean, minHeight: 
 
 @Composable
 private fun TaskLabel(label: String, optional: Boolean = false, color: Color = TaskNavy) {
+    val optionalSuffix = stringResource(R.string.task_optional_suffix)
     Text(
         text = buildAnnotatedString {
             append(label)
             if (optional) {
                 withStyle(SpanStyle(color = Color(0xFF74747E), fontWeight = FontWeight.Normal)) {
-                    append(" (optional)")
+                    append(optionalSuffix)
                 }
             }
         },

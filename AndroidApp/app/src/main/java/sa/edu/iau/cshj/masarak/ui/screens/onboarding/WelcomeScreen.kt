@@ -1,5 +1,7 @@
 package sa.edu.iau.cshj.masarak.ui.screens.onboarding
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -36,7 +38,12 @@ private val Gold = Color(0xFFFFD166)
 private val Purple = Color(0xFF9B8AD6)
 
 @Composable
-fun WelcomeScreen(
+fun WelcomeRoute(onGetStarted: () -> Unit) {
+    WelcomeScreen(onGetStarted = onGetStarted)
+}
+
+@Composable
+internal fun WelcomeScreen(
     onGetStarted: () -> Unit = {}
 )
 {
@@ -116,7 +123,7 @@ fun WelcomeScreen(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Text(
-                            text = "Document your work, get feedback, and see every week add up.",
+                            text = stringResource(R.string.welcome_document_your_work_get_feedback_and_see_every_week_a),
                             color = Color(0xFFE3E3F0),
                             fontSize = 13.sp,
                             lineHeight = 19.sp
@@ -128,7 +135,7 @@ fun WelcomeScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "ONE APP. THREE ROLES.",
+                text = stringResource(R.string.welcome_one_app_three_roles),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = DeepNavy
@@ -137,21 +144,21 @@ fun WelcomeScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             RoleCard(
-                title = "Student",
+                title = stringResource(R.string.role_student),
                 description = "Add tasks and record your week",
                 icon = Icons.Default.School,
                 iconColor = Color(0xFFDDF5F4)
             )
 
             RoleCard(
-                title = "Field Supervisor",
+                title = stringResource(R.string.role_field_supervisor),
                 description = "Give feedback and confirm the week",
                 icon = Icons.Default.Badge,
                 iconColor = Color(0xFFFFEBC7)
             )
 
             RoleCard(
-                title = "Academic Supervisor",
+                title = stringResource(R.string.role_academic_supervisor),
                 description = "Review relevance and grade the week",
                 icon = Icons.Default.AccountBalance,
                 iconColor = Color(0xFFE8E6F5)
@@ -169,7 +176,7 @@ fun WelcomeScreen(
             )
         ) {
             Text(
-                text = "Get Started  →",
+                text = stringResource(R.string.welcome_get_started),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White

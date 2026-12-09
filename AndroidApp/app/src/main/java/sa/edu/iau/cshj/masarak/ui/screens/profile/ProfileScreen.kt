@@ -1,5 +1,7 @@
 package sa.edu.iau.cshj.masarak.ui.screens.profile
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -148,7 +150,7 @@ fun ProfileRoute(
                                 containerColor = Navy
                             )
                         ) {
-                            Text("Retry")
+                            Text(stringResource(R.string.student_home_retry))
                         }
 
                         TextButton(
@@ -158,7 +160,7 @@ fun ProfileRoute(
                                 onLogout()
                             }
                         ) {
-                            Text("Log out", color = Teal)
+                            Text(stringResource(R.string.profile_log_out), color = Teal)
                         }
                     }
                 }
@@ -259,7 +261,7 @@ fun ProfileScreen(
                 .padding(top = 20.dp, bottom = 24.dp)
         ) {
             Text(
-                "Profile",
+                stringResource(R.string.profile_profile),
                 color = Ink,
                 fontSize = 23.sp,
                 fontWeight = FontWeight.Bold
@@ -330,7 +332,7 @@ fun ProfileScreen(
                         )
                     ) {
                         Text(
-                            "Log out",
+                            stringResource(R.string.profile_log_out),
                             color = Teal,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -493,7 +495,7 @@ fun ProfileScreen(
 
                     ProfileRow(
                         title = person.organization.orEmpty(),
-                        subtitle = "Training organization",
+                        subtitle = stringResource(R.string.profile_training_organization),
                         icon = Icons.Outlined.Business
                     )
                 }
@@ -505,7 +507,7 @@ fun ProfileScreen(
                     color = Color.Transparent
                 ) {
                     ProfileRow(
-                        title = "Change password",
+                        title = stringResource(R.string.profile_change_password),
                         subtitle = null,
                         icon = Icons.Outlined.Lock,
                         arrow = true
@@ -564,7 +566,7 @@ private fun LinkRequestCard(
                             horizontal = 6.dp
                         )
                     ) {
-                        Text("Decline")
+                        Text(stringResource(R.string.profile_decline))
                     }
 
                     Button(
@@ -587,7 +589,7 @@ private fun LinkRequestCard(
                                 color = Muted
                             )
                         } else {
-                            Text("Accept")
+                            Text(stringResource(R.string.profile_accept))
                         }
                     }
                 }
@@ -599,7 +601,7 @@ private fun LinkRequestCard(
 @Composable
 private fun LinkingNote() {
     Text(
-        "Supervisors can see your training only after you accept.",
+        stringResource(R.string.profile_supervisors_can_see_your_training_only_after_you_acc),
         modifier = Modifier.padding(start = 4.dp),
         color = Muted,
         fontSize = 12.sp
@@ -625,7 +627,7 @@ private fun ChangePasswordDialog(
         containerColor = Color.White,
         title = {
             Text(
-                "Change password",
+                stringResource(R.string.profile_change_password),
                 color = Ink,
                 fontWeight = FontWeight.Bold
             )
@@ -636,26 +638,26 @@ private fun ChangePasswordDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    "Use at least 8 characters and choose a password different from your current one.",
+                    stringResource(R.string.profile_use_at_least_8_characters_and_choose_a_password_diff),
                     color = Muted
                 )
 
                 PasswordField(
-                    label = "Current password",
+                    label = stringResource(R.string.profile_current_password),
                     value = currentPassword,
                     enabled = !isSaving,
                     onValueChange = { currentPassword = it }
                 )
 
                 PasswordField(
-                    label = "New password",
+                    label = stringResource(R.string.profile_new_password),
                     value = newPassword,
                     enabled = !isSaving,
                     onValueChange = { newPassword = it }
                 )
 
                 PasswordField(
-                    label = "Confirm new password",
+                    label = stringResource(R.string.profile_confirm_password),
                     value = confirmPassword,
                     enabled = !isSaving,
                     onValueChange = { confirmPassword = it }
@@ -691,7 +693,7 @@ private fun ChangePasswordDialog(
                         strokeWidth = 2.dp
                     )
                 } else {
-                    Text("Save")
+                    Text(stringResource(R.string.profile_save))
                 }
             }
         },
@@ -700,7 +702,7 @@ private fun ChangePasswordDialog(
                 onClick = onDismiss,
                 enabled = !isSaving
             ) {
-                Text("Cancel", color = Teal)
+                Text(stringResource(R.string.date_picker_dialog_cancel), color = Teal)
             }
         }
     )
@@ -901,7 +903,7 @@ private fun ProfileRow(
                 Spacer(Modifier.width(3.dp))
 
                 Text(
-                    "Linked",
+                    stringResource(R.string.profile_linked),
                     color = Color(0xFF173F23),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold

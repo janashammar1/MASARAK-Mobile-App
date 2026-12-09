@@ -11,9 +11,32 @@ import sa.edu.iau.cshj.masarak.data.entity.TaskEntity
 import sa.edu.iau.cshj.masarak.data.entity.TaskReviewEntity
 import sa.edu.iau.cshj.masarak.data.entity.TaskSubmissionEntity
 
+import sa.edu.iau.cshj.masarak.notifications.NotificationEvent
+import sa.edu.iau.cshj.masarak.notifications.NotificationEvents
+
+data class StudentTaskDetails(
+    val submission: TaskSubmissionEntity,
+    val reviews: List<TaskReviewEntity>,
+    val attachments: List<TaskAttachmentEntity>
+)
+
 class TaskRepository(
     private val taskDao: TaskDao
 ) {
+
+    suspend fun loadStudentTaskDetails(submissionId: Long, studentId: Long): StudentTaskDetails? =
+        DatabaseProvider.db.withTransaction {
+            val submission = taskDao.getSubmissionById(submissionId) ?: return@withTransaction null
+            if (taskDao.taskStudentId(submission.taskId) != studentId) return@withTransaction null
+            StudentTaskDetails(
+                submission,
+                taskDao.getReviewsForSubmission(submissionId).first(),
+                taskDao.getAttachmentsForSubmission(submissionId).first()
+            )
+        }
+
+    suspend fun recordContainsTask(recordId: Long?, taskId: Long): Boolean =
+        recordId != null && taskDao.recordIdForTask(taskId) == recordId
 
     suspend fun saveNewTask(
         recordId: Long,
@@ -35,6 +58,7 @@ class TaskRepository(
             )
         }
 
+        notifyFieldSupervisor(recordId, taskId, submission.title, NotificationEvent.TASK_SUBMITTED)
         submissionId
     }
 
@@ -47,6 +71,10 @@ class TaskRepository(
 
         val oldSubmission = taskDao.getSubmissionById(existingSubmissionId)
             ?: error("Original submission not found")
+
+        check(taskDao.latestSubmissionId(existingSubmissionId) == existingSubmissionId) {
+            "A newer attempt is available. Reopen the task."
+        }
 
         val submissions = taskDao
             .getSubmissionsForTask(oldSubmission.taskId)
@@ -88,6 +116,10 @@ class TaskRepository(
             )
         }
 
+        val recordId = taskDao.recordIdForTask(oldSubmission.taskId)
+        if (recordId != null) {
+            notifyFieldSupervisor(recordId, oldSubmission.taskId, updatedSubmission.title, NotificationEvent.TASK_RESUBMITTED)
+        }
         newSubmissionId
     }
 
@@ -146,6 +178,21 @@ class TaskRepository(
         upsertReview(review)
     }
 
+    suspend fun loadAcademicReview(submissionId: Long, reviewerId: Long): TaskReviewDetails =
+        DatabaseProvider.db.withTransaction {
+            check(taskDao.isAcceptedAcademicSupervisorForSubmission(submissionId, reviewerId))
+            check(taskDao.latestSubmissionId(submissionId) == submissionId)
+            val submission = checkNotNull(taskDao.getSubmissionById(submissionId))
+            val review = taskDao.getReviewByReviewerAndStage(submissionId, reviewerId, "Academic")
+            TaskReviewDetails(
+                submission,
+                taskDao.submissionStudentName(submissionId).orEmpty(),
+                taskDao.getAttachmentsForSubmission(submissionId).first(),
+                review?.comment.orEmpty(),
+                review?.decision
+            )
+        }
+
     // Academic reviews require an accepted academic supervisor.
     suspend fun saveAcademicReview(
         review: TaskReviewEntity
@@ -169,7 +216,34 @@ class TaskRepository(
             )
         }
 
-        upsertReview(review)
+        check(taskDao.latestSubmissionId(review.submissionId) == review.submissionId) {
+            "A newer attempt is available. Reopen the task."
+        }
+        val previous = taskDao.getReviewByReviewerAndStage(review.submissionId, review.reviewerId, review.reviewStage)
+        if (previous != null && previous.decision == review.decision && previous.comment == review.comment) {
+            return@withTransaction previous.reviewId
+        }
+        val reviewId = upsertReview(review)
+        val submission = taskDao.getSubmissionById(review.submissionId)
+        val studentId = submission?.let { taskDao.taskStudentId(it.taskId) }
+        if (submission != null && studentId != null && studentId != review.reviewerId) {
+            NotificationEvents().publish(
+                studentId, NotificationEvent.TASK_RELEVANCE_REVIEWED, submission.title,
+                taskId = submission.taskId
+            )
+        }
+        reviewId
+    }
+
+    private suspend fun notifyFieldSupervisor(recordId: Long, taskId: Long, title: String, event: NotificationEvent) {
+        val supervisor = DatabaseProvider.db.trainingDao().getSupervisorLinksForRecord(recordId).first()
+            .firstOrNull {
+                it.supervisorRole.trim().equals("field", ignoreCase = true) &&
+                    it.status.trim().equals("accepted", ignoreCase = true)
+            }
+        if (supervisor != null) {
+            NotificationEvents().publish(supervisor.supervisorId, event, title, taskId = taskId)
+        }
     }
 
     // Insert a new review or update the existing one.

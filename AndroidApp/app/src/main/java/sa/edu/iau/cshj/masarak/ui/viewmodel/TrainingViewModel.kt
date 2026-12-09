@@ -1,6 +1,7 @@
 
 package sa.edu.iau.cshj.masarak.ui.viewmodel
 
+import sa.edu.iau.cshj.masarak.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -20,8 +21,14 @@ import sa.edu.iau.cshj.masarak.data.entity.UserEntity
 import sa.edu.iau.cshj.masarak.data.entity.WeeklyEvaluationEntity
 import sa.edu.iau.cshj.masarak.data.repository.TrainingRepository
 import sa.edu.iau.cshj.masarak.data.dao.SupervisorPersonRow
-import sa.edu.iau.cshj.masarak.notifications.NotificationEvent
-import sa.edu.iau.cshj.masarak.notifications.NotificationEvents
+
+data class AcademicGradeDraft(
+    val grade: String,
+    val comment: String,
+    val editing: Boolean = false,
+    val saving: Boolean = false,
+    val error: Int? = null
+)
 
 class TrainingViewModel(
     private val trainingRepository: TrainingRepository,
@@ -140,43 +147,33 @@ class TrainingViewModel(
     suspend fun confirmAttendance(
         week: TrainingWeekEntity,
         currentUserId: Long
-    ): String? {
+    ): Int? {
 
         if (currentUserId <= 0L) {
-            return "Unable to identify the current supervisor."
+            return R.string.training_no_current_supervisor
         }
 
         if (week.weekId <= 0L || week.recordId <= 0L) {
-            return "Invalid attendance record."
+            return R.string.training_attendance_invalid
         }
 
         return try {
-            // Verify that this user is linked to this exact training record.
-            val link = trainingRepository.getAcceptedFieldLink(
-                recordId = week.recordId,
-                supervisorId = currentUserId
-            ) ?: return "Only an accepted field supervisor linked to this training record can confirm attendance."
-
-            if (week.confirmedAt != null || week.confirmedBy != null) {
-                return "This attendance week has already been confirmed."
+            if (trainingRepository.confirmAttendance(week.weekId, currentUserId, now())) {
+                null
+            } else {
+                R.string.training_confirmation_unavailable
             }
-
-            // Update the same Room row; preserve all existing week data.
-            val confirmedWeek = week.copy(
-                confirmedBy = currentUserId,
-                confirmedAt = now()
-            )
-
-            trainingRepository.insertTrainingWeek(confirmedWeek)
-
-            null
 
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
-            "Could not confirm attendance. Please try again."
+            R.string.training_confirmation_failed
         }
     }
+
+    suspend fun canViewTrainingRecord(recordId: Long, supervisorId: Long, academic: Boolean) =
+        trainingRepository.canViewTrainingRecord(recordId, supervisorId, academic)
+
 
     private val _myTraining =
         MutableStateFlow(MyTrainingUiState())
@@ -301,8 +298,9 @@ class TrainingViewModel(
 
     /** Academic screen: watch one student's record (recordId comes from the person details screen). */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun loadAcademicEvaluation(recordId: Long) {
+    fun loadAcademicEvaluation(recordId: Long, academicEmail: String) {
         loadJob?.cancel()
+        snapshot = TrainingSnapshot()
 
         _academicEvaluation.value =
             AcademicEvaluationUiState(isLoading = true)
@@ -318,6 +316,13 @@ class TrainingViewModel(
 
         loadJob = viewModelScope.launch {
             try {
+                val academic = trainingRepository.getUserByEmail(academicEmail)
+                if (academic == null ||
+                    !trainingRepository.canViewTrainingRecord(recordId, academic.userId, academic = true)
+                ) {
+                    _academicEvaluation.value = AcademicEvaluationUiState(isLoading = false, accessDenied = true)
+                    return@launch
+                }
                 trainingRepository
                     .observeTrainingRecord(recordId)
                     .flatMapLatest { record ->
@@ -361,15 +366,15 @@ class TrainingViewModel(
         hoursText: String,
         reportFileName: String?,
         reportFileRef: String?
-    ): String? {
+    ): Int? {
 
         val record =
-            snapshot.record ?: return "No training record found."
+            snapshot.record ?: return R.string.training_no_record
 
         val state = _myTraining.value
 
         if (!state.canSubmitCurrentWeek) {
-            return "This week can't be submitted now."
+            return R.string.training_week_unavailable
         }
 
         val input =
@@ -379,11 +384,11 @@ class TrainingViewModel(
 
         val reportName =
             reportFileName?.takeIf { it.isNotBlank() }
-                ?: return "Attach your weekly report."
+                ?: return R.string.training_report_required
 
         val reportRef =
             reportFileRef?.takeIf { it.isNotBlank() }
-                ?: return "Attach your weekly report."
+                ?: return R.string.training_report_required
 
         return try {
             val existing = snapshot.weeks
@@ -391,7 +396,7 @@ class TrainingViewModel(
                 .maxByOrNull { it.submittedAt }
 
             if (existing?.confirmedAt != null) {
-                return "This week is already confirmed."
+                return R.string.training_week_already_confirmed
             }
 
             val week = TrainingWeekEntity(
@@ -405,35 +410,18 @@ class TrainingViewModel(
                 submittedAt = now()
             )
 
-            val insertedId =
-                trainingRepository.insertTrainingWeek(week)
-
-            val weekId =
-                existing?.weekId ?: insertedId
-
-            // Tell the field supervisor there is a week to confirm
-            TrainingLogic.acceptedSupervisorId(
-                snapshot.supervisors,
-                "field"
-            )?.let { fieldId ->
-
-                runCatching {
-                    NotificationEvents().publish(
-                        recipientId = fieldId,
-                        event = NotificationEvent.ATTENDANCE_SUBMITTED,
-                        body = "${snapshot.student?.fullName ?: "A student"} submitted Week ${state.currentWeekNo} attendance.",
-                        weekId = weekId.takeIf { it > 0L }
-                    )
-                }
-            }
-
+            trainingRepository.submitAttendance(
+                week,
+                record.studentId,
+                "${snapshot.student?.fullName ?: "A student"} submitted Week ${state.currentWeekNo} attendance."
+            )
             null
 
         } catch (cancelled: CancellationException) {
             throw cancelled
 
         } catch (e: Exception) {
-            "Could not save the week. Please try again."
+            R.string.training_week_save_failed
         }
     }
 
@@ -441,12 +429,29 @@ class TrainingViewModel(
      * Academic supervisor saves (or edits) the grade of one week.
      * Returns null when saved, or an error message to show on the screen.
      */
+    private val gradeDraftState = MutableStateFlow<Map<Long, AcademicGradeDraft>>(emptyMap())
+    val gradeDrafts = gradeDraftState.asStateFlow()
+
+    fun updateGradeDraft(weekId: Long, draft: AcademicGradeDraft?) {
+        gradeDraftState.value = if (draft == null) gradeDraftState.value - weekId
+        else gradeDraftState.value + (weekId to draft)
+    }
+
+    fun submitGradeDraft(weekId: Long, draft: AcademicGradeDraft, academicEmail: String) {
+        if (gradeDraftState.value[weekId]?.saving == true) return
+        updateGradeDraft(weekId, draft.copy(saving = true, error = null))
+        viewModelScope.launch {
+            val result = saveEvaluation(weekId, draft.grade, draft.comment, academicEmail)
+            updateGradeDraft(weekId, if (result == null) null else draft.copy(saving = false, error = result))
+        }
+    }
+
     suspend fun saveEvaluation(
         weekId: Long,
         gradeText: String,
         commentText: String,
         academicEmail: String = DEMO_ACADEMIC_EMAIL
-    ): String? {
+    ): Int? {
 
         val input =
             TrainingLogic.validateGrade(gradeText, commentText)
@@ -455,48 +460,30 @@ class TrainingViewModel(
 
         val week =
             snapshot.weeks.firstOrNull { it.weekId == weekId }
-                ?: return "This week was not submitted."
+                ?: return R.string.evaluation_week_not_submitted
 
         return try {
             val academic =
                 trainingRepository.getUserByEmail(academicEmail)
-                    ?: return "Academic supervisor account not found."
+                    ?: return R.string.evaluation_account_missing
 
-            // weekId is UNIQUE in weekly_evaluations, so reuse the old row when editing
-            val existing =
-                trainingRepository.getEvaluationForWeek(weekId)
-
-            trainingRepository.insertWeeklyEvaluation(
+            trainingRepository.gradeWeek(
                 WeeklyEvaluationEntity(
-                    evaluationId = existing?.evaluationId ?: 0L,
                     weekId = weekId,
                     academicId = academic.userId,
                     gradeOutOf10 = input.grade,
                     comment = input.comment,
                     gradedAt = now()
-                )
+                ),
+                "Week ${week.weekNo} graded: ${TrainingLogic.gradeText(input.grade)} / 10"
             )
-
-            // Tell the student the week was graded
-            snapshot.record?.studentId?.let { studentId ->
-
-                runCatching {
-                    NotificationEvents().publish(
-                        recipientId = studentId,
-                        event = NotificationEvent.WEEKLY_EVALUATION_ADDED,
-                        body = "Week ${week.weekNo} graded: ${TrainingLogic.gradeText(input.grade)} / 10",
-                        weekId = weekId
-                    )
-                }
-            }
-
             null
 
         } catch (cancelled: CancellationException) {
             throw cancelled
 
         } catch (e: Exception) {
-            "Could not save the evaluation. Please try again."
+            R.string.evaluation_save_failed
         }
     }
 }

@@ -1,8 +1,10 @@
 package sa.edu.iau.cshj.masarak.data.repository
 
-import kotlinx.coroutines.Dispatchers
+import androidx.room.withTransaction
+import sa.edu.iau.cshj.masarak.data.DatabaseProvider
+import sa.edu.iau.cshj.masarak.notifications.NotificationEvent
+import sa.edu.iau.cshj.masarak.notifications.NotificationEvents
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.withContext
 import sa.edu.iau.cshj.masarak.data.dao.ProfileDao
 import sa.edu.iau.cshj.masarak.data.dao.ProfileSupervisorRow
 import sa.edu.iau.cshj.masarak.data.entity.TrainingRecordEntity
@@ -13,6 +15,7 @@ enum class ProfileLinkResult {
     INVALID_REQUEST,
     REQUEST_NOT_UPDATED
 }
+
 
 class ProfileRepository(
     private val profileDao: ProfileDao,
@@ -60,13 +63,24 @@ class ProfileRepository(
             return ProfileLinkResult.INVALID_REQUEST
         }
 
-        val updatedRows = withContext(Dispatchers.IO) {
-            profileDao.acceptLinkRequest(
+        val database = DatabaseProvider.db
+        val updatedRows = database.withTransaction {
+            val rows = profileDao.acceptLinkRequest(
                 studentId = studentId,
                 recordId = recordId,
                 linkId = linkId,
                 respondedAt = System.currentTimeMillis()
             )
+            if (rows == 1) {
+                val link = database.trainingDao().notificationLink(linkId)
+                val student = database.userDao().getUserById(studentId)
+                if (link != null && student != null && link.supervisorId != studentId) {
+                    NotificationEvents().publish(
+                        link.supervisorId, NotificationEvent.LINK_ACCEPTED, student.fullName, linkId = linkId
+                    )
+                }
+            }
+            rows
         }
 
         return if (updatedRows == 1) {
@@ -85,13 +99,24 @@ class ProfileRepository(
             return ProfileLinkResult.INVALID_REQUEST
         }
 
-        val updatedRows = withContext(Dispatchers.IO) {
-            profileDao.declineLinkRequest(
+        val database = DatabaseProvider.db
+        val updatedRows = database.withTransaction {
+            val rows = profileDao.declineLinkRequest(
                 studentId = studentId,
                 recordId = recordId,
                 linkId = linkId,
                 respondedAt = System.currentTimeMillis()
             )
+            if (rows == 1) {
+                val link = database.trainingDao().notificationLink(linkId)
+                val student = database.userDao().getUserById(studentId)
+                if (link != null && student != null && link.supervisorId != studentId) {
+                    NotificationEvents().publish(
+                        link.supervisorId, NotificationEvent.LINK_REJECTED, student.fullName, linkId = linkId
+                    )
+                }
+            }
+            rows
         }
 
         return if (updatedRows == 1) {

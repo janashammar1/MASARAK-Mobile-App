@@ -1,5 +1,7 @@
 package sa.edu.iau.cshj.masarak.ui.screens.tasks
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +16,9 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.clickable
+import sa.edu.iau.cshj.masarak.data.entity.TaskAttachmentEntity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -66,19 +71,25 @@ fun ReviewTaskScreen(
     evidenceName: String = "profile.png",
     initialFeedback: String =
         "Clean layout. Please add the empty state next time.",
+    attachments: List<TaskAttachmentEntity> = emptyList(),
+    onOpenAttachment: (TaskAttachmentEntity) -> Unit = {},
+    controlledFeedback: String? = null,
+    onFeedbackChange: ((String) -> Unit)? = null,
     saving: Boolean = false,
     errorMessage: String? = null,
     onSaveReview: ((String, String) -> Unit)? = null,
     onBottomBarItemSelected: (BottomBarItem) -> Unit = {}
 ) {
-    var feedback by remember(
+    var previewFeedback by rememberSaveable(
         submission?.submissionId,
         initialFeedback
     ) {
         mutableStateOf(initialFeedback)
     }
 
-    var showIncompleteDialog by remember {
+    val feedback = controlledFeedback ?: previewFeedback
+
+    var showIncompleteDialog by rememberSaveable {
         mutableStateOf(false)
     }
 
@@ -114,7 +125,7 @@ fun ReviewTaskScreen(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.action_back),
                     tint = ReviewNavy,
                     modifier = Modifier.size(24.dp)
                 )
@@ -123,7 +134,7 @@ fun ReviewTaskScreen(
             Spacer(modifier = Modifier.width(12.dp))
 
             Text(
-                text = "Review task",
+                text = stringResource(R.string.review_task_review_task),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = ReviewNavy
@@ -210,7 +221,7 @@ fun ReviewTaskScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.CalendarToday,
-                                contentDescription = "Date",
+                                contentDescription = stringResource(R.string.review_task_date),
                                 tint = Color(0xFF555555),
                                 modifier = Modifier.size(17.dp)
                             )
@@ -234,7 +245,7 @@ fun ReviewTaskScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.AccessTime,
-                                contentDescription = "Duration",
+                                contentDescription = stringResource(R.string.review_task_duration),
                                 tint = Color(0xFF555555),
                                 modifier = Modifier.size(17.dp)
                             )
@@ -255,7 +266,7 @@ fun ReviewTaskScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.PersonOutline,
-                                contentDescription = "Task type",
+                                contentDescription = stringResource(R.string.review_task_task_type),
                                 tint = Color(0xFF555555),
                                 modifier = Modifier.size(17.dp)
                             )
@@ -275,7 +286,7 @@ fun ReviewTaskScreen(
                     )
 
                     Text(
-                        text = "Description",
+                        text = stringResource(R.string.task_details_description),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Gray
@@ -297,7 +308,7 @@ fun ReviewTaskScreen(
                     )
 
                     Text(
-                        text = "Evidence",
+                        text = stringResource(R.string.task_details_evidence),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.Gray
@@ -305,33 +316,39 @@ fun ReviewTaskScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFFF3F3F3)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(
-                                horizontal = 12.dp,
-                                vertical = 6.dp
-                            ),
-                            verticalAlignment = Alignment.CenterVertically
+                    val files: List<TaskAttachmentEntity?> = attachments.ifEmpty { listOf(null) }
+                    files.forEach { file ->
+                        Surface(
+                            modifier = Modifier.clickable(enabled = file != null) {
+                                if (file != null) onOpenAttachment(file)
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFF3F3F3)
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Image,
-                                contentDescription = "Attachment",
-                                tint = ReviewTeal,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(
+                                    horizontal = 12.dp,
+                                    vertical = 6.dp
+                                ),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Image,
+                                    contentDescription = stringResource(R.string.task_attachment),
+                                    tint = ReviewTeal,
+                                    modifier = Modifier.size(18.dp)
+                                )
 
-                            Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
 
-                            Text(
-                                text = evidenceName.ifBlank {
-                                    "No attachment"
-                                },
-                                fontSize = 14.sp,
-                                color = Color(0xFF333333)
-                            )
+                                Text(
+                                    text = file?.fileName ?: evidenceName.ifBlank {
+                                        "No attachment"
+                                    },
+                                    fontSize = 14.sp,
+                                    color = Color(0xFF333333)
+                                )
+                            }
                         }
                     }
                 }
@@ -352,7 +369,7 @@ fun ReviewTaskScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "YOUR REVIEW",
+                    text = stringResource(R.string.review_task_your_review),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Gray
@@ -361,7 +378,7 @@ fun ReviewTaskScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "Feedback",
+                    text = stringResource(R.string.review_task_feedback),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = ReviewNavy
@@ -371,7 +388,7 @@ fun ReviewTaskScreen(
 
                 OutlinedTextField(
                     value = feedback,
-                    onValueChange = { feedback = it },
+                    onValueChange = { if (onFeedbackChange != null) onFeedbackChange(it) else previewFeedback = it },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(92.dp),
@@ -438,7 +455,7 @@ fun ReviewTaskScreen(
                 )
             ) {
                 Text(
-                    text = "✓  Approve",
+                    text = stringResource(R.string.review_task_approve),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
@@ -469,7 +486,7 @@ fun ReviewTaskScreen(
                     )
                 ) {
                     Text(
-                        text = "Return",
+                        text = stringResource(R.string.review_task_return),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -489,7 +506,7 @@ fun ReviewTaskScreen(
                     )
                 ) {
                     Text(
-                        text = "Incomplete",
+                        text = stringResource(R.string.review_task_incomplete),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )

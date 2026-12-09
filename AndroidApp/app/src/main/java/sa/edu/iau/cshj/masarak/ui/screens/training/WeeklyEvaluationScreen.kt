@@ -1,5 +1,8 @@
 package sa.edu.iau.cshj.masarak.ui.screens.training
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -29,7 +32,7 @@ import sa.edu.iau.cshj.masarak.ui.viewmodel.TrainingViewModel
 import sa.edu.iau.cshj.masarak.ui.viewmodel.WeeklyEvaluationUiState
 
 @Composable
-fun WeeklyEvaluationScreen(
+fun WeeklyEvaluationRoute(
     onBack: () -> Unit = {},
     onTabSelected: (BottomBarItem) -> Unit = {},
     studentEmail: String = DEMO_STUDENT_EMAIL // replace with the logged-in user's email after login is connected
@@ -41,7 +44,7 @@ fun WeeklyEvaluationScreen(
         trainingViewModel.loadStudentTraining(studentEmail)
     }
 
-    StudentEvaluationLayout(
+    WeeklyEvaluationScreen(
         state = state,
         onBack = onBack,
         onTabSelected = onTabSelected,
@@ -50,7 +53,7 @@ fun WeeklyEvaluationScreen(
 }
 
 @Composable
-private fun StudentEvaluationLayout(
+private fun WeeklyEvaluationScreen(
     state: WeeklyEvaluationUiState,
     scrolled: Boolean = false,
     previewFrame: Boolean = false,
@@ -58,7 +61,7 @@ private fun StudentEvaluationLayout(
     onTabSelected: (BottomBarItem) -> Unit = {},
     onRetry: () -> Unit = {}
 ) {
-    TrainingPage(BottomBarItem.Home, scrolled = scrolled, previewFrame = previewFrame, onTabSelected = onTabSelected, header = { TrainingTitle("Weekly Evaluation", back = true, onBack = onBack) }) {
+    TrainingPage(BottomBarItem.Home, scrolled = scrolled, previewFrame = previewFrame, onTabSelected = onTabSelected, header = { TrainingTitle(stringResource(R.string.nav_weekly_evaluation), back = true, onBack = onBack) }) {
         when {
             state.isLoading -> TrainingMessage("Loading your evaluations…", loading = true)
             state.error != null -> TrainingMessage(state.error, onRetry = onRetry)
@@ -77,14 +80,14 @@ private fun StudentEvaluationLayout(
 private fun EvaluationProgress(state: WeeklyEvaluationUiState) {
     TrainingCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TrainingText("YOUR PROGRESS", 12, TrainingMuted, FontWeight.SemiBold)
-            TrainingText("${state.gradedCount} of ${state.totalWeeks} weeks graded", 12, TrainingNavy, FontWeight.Bold)
+            TrainingText(stringResource(R.string.weekly_evaluation_your_progress), 12, TrainingMuted, FontWeight.SemiBold)
+            TrainingText(pluralStringResource(R.plurals.evaluation_weeks_graded, state.totalWeeks, state.gradedCount, state.totalWeeks), 12, TrainingNavy, FontWeight.Bold)
         }
         Spacer(Modifier.height(4.dp))
-        TrainingText("Weekly grades from ${state.academicName ?: "your academic supervisor"},\nout of 10.", 13, TrainingMuted)
+        TrainingText(stringResource(R.string.evaluation_grades_from, state.academicName ?: stringResource(R.string.evaluation_your_academic_supervisor)), 13, TrainingMuted)
         Spacer(Modifier.height(16.dp))
         if (state.bars.isEmpty()) {
-            TrainingText("No grades yet.", 13, TrainingMuted)
+            TrainingText(stringResource(R.string.weekly_evaluation_no_grades_yet), 13, TrainingMuted)
         } else {
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
@@ -121,7 +124,7 @@ internal fun EvaluationWeek(
     TrainingCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                TrainingText("Week ${week.weekNo}", 17, weight = FontWeight.Bold)
+                TrainingText(stringResource(R.string.training_week_number, week.weekNo), 17, weight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 TrainingText(week.dateRange, 13, TrainingMuted)
             }
@@ -136,7 +139,7 @@ internal fun EvaluationWeek(
         }
         HorizontalDivider(Modifier.padding(vertical = 10.dp), color = TrainingLine)
         if (week.tasks.isEmpty()) {
-            TrainingText("No tasks recorded this week.", 13, TrainingMuted)
+            TrainingText(stringResource(R.string.weekly_evaluation_no_tasks_recorded_this_week), 13, TrainingMuted)
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 week.tasks.forEach { task ->
@@ -163,7 +166,7 @@ private fun EvaluationComment(comment: String, supervisorName: String?) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AccountBalance, null, Modifier.size(16.dp), tint = TrainingNavy)
                 Spacer(Modifier.width(7.dp))
-                TrainingText("${supervisorName ?: "Your supervisor"} · Academic Supervisor", 12, TrainingNavy, FontWeight.Bold)
+                TrainingText(stringResource(R.string.evaluation_supervisor_caption, supervisorName ?: stringResource(R.string.evaluation_your_supervisor)), 12, TrainingNavy, FontWeight.Bold)
             }
             Spacer(Modifier.height(5.dp))
             TrainingText(comment, 14, TrainingNavy)
@@ -188,8 +191,8 @@ private val previewEvaluation = WeeklyEvaluationUiState(
 
 @Preview(name = "Weekly Evaluation", widthDp = 390, heightDp = 844)
 @Composable
-private fun WeeklyEvaluationPreview() = MaterialTheme { StudentEvaluationLayout(previewEvaluation, previewFrame = true) }
+private fun WeeklyEvaluationPreview() = MaterialTheme { WeeklyEvaluationScreen(previewEvaluation, previewFrame = true) }
 
 @Preview(name = "Weekly Evaluation · scrolled", widthDp = 390, heightDp = 844)
 @Composable
-private fun WeeklyEvaluationScrolledPreview() = MaterialTheme { StudentEvaluationLayout(previewEvaluation, scrolled = true, previewFrame = true) }
+private fun WeeklyEvaluationScrolledPreview() = MaterialTheme { WeeklyEvaluationScreen(previewEvaluation, scrolled = true, previewFrame = true) }

@@ -1,5 +1,8 @@
 package sa.edu.iau.cshj.masarak.ui.screens.home
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -37,10 +40,10 @@ import sa.edu.iau.cshj.masarak.ui.components.AppBottomBar
 import sa.edu.iau.cshj.masarak.ui.components.BottomBarItem
 
 @Composable
-fun SupervisorHomeScreen() = SupervisorHomeScreen(isAcademic = false)
+fun SupervisorHomeRoute() = SupervisorHomeRoute(isAcademic = false)
 
 @Composable
-fun SupervisorHomeScreen(
+fun SupervisorHomeRoute(
     isAcademic: Boolean,
     onPeopleClick: () -> Unit = {},
     onNotifications: () -> Unit = {},
@@ -58,7 +61,7 @@ fun SupervisorHomeScreen(
         val role = if (isAcademic) "academic" else "field"
         val visible = if (state.userId == currentUser?.userId && state.role == role) state
         else SupervisorHomeViewModel.State(isLoading = currentUser != null)
-        SupervisorHomeLayout(
+        SupervisorHomeScreen(
             isAcademic, false, onPeopleClick, onNotifications, onTabSelected,
             currentUser, visible, onPersonClick, chatUnreadCount ?: visible.unreadChats,
             onRetry = { homeViewModel.load(currentUser, isAcademic) }
@@ -69,12 +72,12 @@ fun SupervisorHomeScreen(
 @Composable
 private fun SupervisorHomeContent(isAcademic: Boolean, inPreview: Boolean) {
     if (inPreview) {
-        SupervisorPreviewFrame { SupervisorHomeLayout(isAcademic, previewStatusBar = true) }
+        SupervisorPreviewFrame { SupervisorHomeScreen(isAcademic, previewStatusBar = true) }
     }
 }
 
 @Composable
-private fun SupervisorHomeLayout(
+private fun SupervisorHomeScreen(
     isAcademic: Boolean,
     previewStatusBar: Boolean,
     onPeopleClick: () -> Unit = {},
@@ -108,7 +111,7 @@ private fun SupervisorHomeLayout(
             if (isAcademic) MahaLilac else MahaGold, onNotifications)
         if (!previewStatusBar) {
             if (currentUser == null) {
-                Text("Please sign in to view your supervisor home.", color = MahaMuted)
+                Text(stringResource(R.string.supervisor_home_please_sign_in_to_view_your_supervisor_home), color = MahaMuted)
                 Spacer(Modifier.height(12.dp))
             }
             if (state.isLoading) {
@@ -116,8 +119,8 @@ private fun SupervisorHomeLayout(
                 Spacer(Modifier.height(12.dp))
             }
             state.error?.let { error ->
-                Text(error, color = MahaRed)
-                TextButton(onClick = onRetry) { Text("Retry") }
+                Text(stringResource(error), color = MahaRed)
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.student_home_retry)) }
             }
         }
         Box(Modifier.fillMaxWidth().clickable(enabled = ready, onClick = onPeopleClick)) {
@@ -137,8 +140,8 @@ private fun SupervisorHomeLayout(
                         Text(
                             when {
                                 !ready -> "Data is not available yet"
-                                isAcademic -> "$tasks approved ${if (tasks == 1) "task awaits" else "tasks await"} your review"
-                                else -> "$tasks tasks · $weeks ${if (weeks == 1) "week" else "weeks"} to confirm"
+                                isAcademic -> pluralStringResource(R.plurals.home_academic_tasks_pending, tasks, tasks)
+                                else -> pluralStringResource(R.plurals.home_field_weeks_pending, weeks, tasks, weeks)
                             },
                             color = Color(0xFFC2C5DA), fontSize = 12.sp, lineHeight = 15.sp
                         )
@@ -155,12 +158,12 @@ private fun SupervisorHomeLayout(
                     onPersonClick(followUp.name, followUp.recordId)
                 }
                 if (!previewStatusBar && state.followUps.size > 1) {
-                    TextButton(onClick = onPeopleClick) { Text("View all students (${state.followUps.size} with relevance follow-up)") }
+                    TextButton(onClick = onPeopleClick) { Text(stringResource(R.string.home_students_followup, state.followUps.size)) }
                 }
             }
         }
         Spacer(Modifier.height(22.dp))
-        Text("Recent activity", color = MahaInk, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text(stringResource(R.string.supervisor_home_recent_activity), color = MahaInk, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(10.dp))
         MahaList {
             if (previewStatusBar) {
@@ -228,12 +231,12 @@ private fun AcademicHomeAlert(name: String, count: Int, onOpen: () -> Unit) {
         Icon(Icons.Outlined.Warning, null, Modifier.size(18.dp), tint = ink)
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
-            Text("Relevance follow-up · $name", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.home_student_followup, name), color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
-            Text("$count ${if (count == 1) "task is" else "tasks are"} marked Not Relevant in the latest academic reviews.",
+            Text(pluralStringResource(R.plurals.home_not_relevant_tasks, count, count),
                 color = ink, fontSize = 13.sp, lineHeight = 18.sp)
             Spacer(Modifier.height(12.dp))
-            Text("Open student", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            Text(stringResource(R.string.supervisor_home_open_student), color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 textDecoration = TextDecoration.Underline, modifier = Modifier.clickable(onClick = onOpen))
         }
     }

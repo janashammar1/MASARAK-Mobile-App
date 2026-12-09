@@ -1,5 +1,7 @@
 package sa.edu.iau.cshj.masarak.ui.screens.notifications
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -49,7 +51,7 @@ import sa.edu.iau.cshj.masarak.ui.screens.home.*
 import sa.edu.iau.cshj.masarak.ui.viewmodel.NotificationViewModel
 
 @Composable
-fun NotificationsScreen(
+fun NotificationsRoute(
     role: String = "student",
     onBack: () -> Unit = {},
     onTabSelected: (BottomBarItem) -> Unit = {},
@@ -97,7 +99,7 @@ fun NotificationsScreen(
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else center.openSettings()
     }
-    NotificationsContent(selectedRole, visible, currentUser != null, settings, chatUnreadCount,
+    NotificationsScreen(selectedRole, visible, currentUser != null, settings, chatUnreadCount,
         onBack = onBack, onTabSelected = onTabSelected,
         onEnable = requestPermission,
         onDefer = { center.defer(); refresh() }, onSettings = { showSettings = true },
@@ -109,7 +111,7 @@ fun NotificationsScreen(
 }
 
 @Composable
-private fun NotificationsContent(
+private fun NotificationsScreen(
     role: String, state: NotificationViewModel.State, signedIn: Boolean,
     settings: SystemNotifications.Status, chatUnreadCount: Int = 0,
     onBack: () -> Unit = {}, onTabSelected: (BottomBarItem) -> Unit = {},
@@ -118,7 +120,11 @@ private fun NotificationsContent(
     onMarkAll: () -> Unit = {}, onRetry: () -> Unit = {},
     onNotification: (NotificationEntity) -> Unit = {}
 ) {
-    val thirdTab = when (role) { "academic" -> "Students"; "field" -> "Trainees"; else -> "My Training" }
+    val thirdTab = stringResource(when (role) {
+        "academic" -> R.string.nav_students
+        "field" -> R.string.nav_trainees
+        else -> R.string.nav_my_training
+    })
     val background = if (role == "academic") Brush.verticalGradient(listOf(MahaPaper, MahaPaper))
     else Brush.verticalGradient(0f to Color(0xFFDCE7F5), .24f to MahaPaper, 1f to MahaPaper)
     Column(Modifier.fillMaxSize().background(background)) {
@@ -127,60 +133,61 @@ private fun NotificationsContent(
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = MahaInk) }
-                    Text("Notifications", Modifier.weight(1f), color = MahaInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Notification settings", tint = MahaInk) }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back), tint = MahaInk) }
+                    Text(stringResource(R.string.student_home_notifications), Modifier.weight(1f), color = MahaInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, stringResource(R.string.notifications_notification_settings), tint = MahaInk) }
                 }
             }
             item {
                 if (settings.enabled) {
-                    Text("Device notifications are on", color = MahaMuted, fontSize = 13.sp)
+                    Text(stringResource(R.string.notifications_device_notifications_are_on), color = MahaMuted, fontSize = 13.sp)
                 } else {
                     Surface(color = MahaLilac, shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text("Choose your notifications", color = MahaNavy, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(stringResource(R.string.notifications_choose_your_notifications), color = MahaNavy, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             Spacer(Modifier.height(6.dp))
-                            Text("Allow device alerts for tasks, attendance and updates. Your inbox stays available if you decline.", color = MahaInk, fontSize = 14.sp)
+                            Text(stringResource(R.string.notifications_allow_device_alerts_for_tasks_attendance_and_updates), color = MahaInk, fontSize = 14.sp)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = onEnable) { Text(if (settings.canRequest) "Allow notifications" else "Open settings", color = MahaNavy) }
-                                if (!settings.deferred) TextButton(onClick = onDefer) { Text("Not now", color = MahaMuted) }
+                                TextButton(onClick = onEnable) { Text(stringResource(if (settings.canRequest) R.string.inbox_allow else R.string.inbox_open_settings), color = MahaNavy) }
+                                if (!settings.deferred) TextButton(onClick = onDefer) { Text(stringResource(R.string.notifications_not_now), color = MahaMuted) }
                             }
                         }
                     }
                 }
             }
             if (!signedIn) {
-                item { Text("Please sign in to view your notifications.", Modifier.padding(vertical = 16.dp), color = MahaMuted) }
+                item { Text(stringResource(R.string.notifications_please_sign_in_to_view_your_notifications), Modifier.padding(vertical = 16.dp), color = MahaMuted) }
             } else {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${state.unreadCount} unread", Modifier.weight(1f), color = MahaInk, fontSize = 14.sp)
-                        TextButton(onClick = onMarkAll, colors = ButtonDefaults.textButtonColors(contentColor = MahaNavy), enabled = !state.isLoading && state.error == null && !state.isSaving && state.unreadCount > 0) { Text("Mark all read") }
+                        Text(stringResource(R.string.notification_unread_count, state.unreadCount), Modifier.weight(1f), color = MahaInk, fontSize = 14.sp)
+                        TextButton(onClick = onMarkAll, colors = ButtonDefaults.textButtonColors(contentColor = MahaNavy), enabled = !state.isLoading && state.error == null && !state.isSaving && state.unreadCount > 0) { Text(stringResource(R.string.notifications_mark_all_read)) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !state.unreadOnly, onClick = { onUnread(false) }, label = { Text("All") }, colors = FilterChipDefaults.filterChipColors(labelColor = MahaInk, selectedLabelColor = MahaNavy, selectedContainerColor = MahaMint))
-                        FilterChip(selected = state.unreadOnly, onClick = { onUnread(true) }, label = { Text("Unread") }, colors = FilterChipDefaults.filterChipColors(labelColor = MahaInk, selectedLabelColor = MahaNavy, selectedContainerColor = MahaMint))
+                        FilterChip(selected = !state.unreadOnly, onClick = { onUnread(false) }, label = { Text(stringResource(R.string.notifications_all)) }, colors = FilterChipDefaults.filterChipColors(labelColor = MahaInk, selectedLabelColor = MahaNavy, selectedContainerColor = MahaMint))
+                        FilterChip(selected = state.unreadOnly, onClick = { onUnread(true) }, label = { Text(stringResource(R.string.notifications_unread)) }, colors = FilterChipDefaults.filterChipColors(labelColor = MahaInk, selectedLabelColor = MahaNavy, selectedContainerColor = MahaMint))
                     }
                     CategoryPicker(state.category, onCategory)
                 }
                 if (state.isLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 if (state.error != null) item {
-                    Text(state.error, color = MahaRed)
-                    TextButton(onClick = onRetry) { Text("Retry") }
+                    Text(stringResource(state.error), color = MahaRed)
+                    TextButton(onClick = onRetry) { Text(stringResource(R.string.student_home_retry)) }
                 }
-                if (state.actionError != null) item { Text(state.actionError, color = MahaRed) }
+                if (state.actionError != null) item { Text(stringResource(state.actionError), color = MahaRed) }
                 if (!state.isLoading && state.error == null && state.visible.isEmpty()) item {
-                    Text(if (state.notifications.isEmpty()) "You’re all caught up. No notifications yet." else "No notifications match this filter.",
+                    Text(stringResource(if (state.notifications.isEmpty()) R.string.inbox_empty else R.string.inbox_filter_empty),
                         Modifier.padding(vertical = 24.dp), color = MahaMuted, fontSize = 14.sp)
                 }
                 items(state.visible, key = { it.notificationId }) { notification ->
                     val event = NotificationEvent.from(notification.eventType)
+                    val readLabel = stringResource(if (notification.readAt == null) R.string.notification_state_unread else R.string.notification_state_read)
                     Surface(onClick = { onNotification(notification) }, enabled = !state.isSaving,
-                        modifier = Modifier.fillMaxWidth().semantics { stateDescription = if (notification.readAt == null) "Unread" else "Read" },
+                        modifier = Modifier.fillMaxWidth().semantics { stateDescription = readLabel },
                         color = Color.White, border = BorderStroke(1.dp, MahaLine), shape = RoundedCornerShape(16.dp)) {
                         Column {
-                            Text(event.category.label, Modifier.padding(start = 14.dp, top = 10.dp), color = MahaMuted, fontSize = 12.sp)
-                            MahaListRow(event.title, notification.body, notificationTime(notification.createdAt), unread = notification.readAt == null) {
+                            Text(stringResource(event.category.label), Modifier.padding(start = 14.dp, top = 10.dp), color = MahaMuted, fontSize = 12.sp)
+                            MahaListRow(stringResource(event.title), notification.body, notificationTime(notification.createdAt), unread = notification.readAt == null) {
                                 MahaTileIcon(categoryIcon(event.category))
                             }
                         }
@@ -201,13 +208,13 @@ private fun CategoryPicker(selected: NotificationCategory?, onCategory: (Notific
     var expanded by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { expanded = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = MahaNavy), modifier = Modifier.fillMaxWidth()) {
-            Text(selected?.label ?: "All categories", Modifier.weight(1f))
+            Text(stringResource(selected?.label ?: R.string.notification_all_categories), Modifier.weight(1f))
             Icon(Icons.Outlined.ExpandMore, null)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text("All categories") }, onClick = { onCategory(null); expanded = false })
+            DropdownMenuItem(text = { Text(stringResource(R.string.notifications_all_categories)) }, onClick = { onCategory(null); expanded = false })
             NotificationCategory.entries.forEach { category ->
-                DropdownMenuItem(text = { Text(category.label) }, onClick = { onCategory(category); expanded = false })
+                DropdownMenuItem(text = { Text(stringResource(category.label)) }, onClick = { onCategory(category); expanded = false })
             }
         }
     }
@@ -218,20 +225,20 @@ private fun NotificationSettingsDialog(
     state: SystemNotifications.Status, onClose: () -> Unit,
     onEnable: () -> Unit, onCategory: (NotificationCategory) -> Unit
 ) {
-    AlertDialog(onDismissRequest = onClose, title = { Text("Notification settings") },
+    AlertDialog(onDismissRequest = onClose, title = { Text(stringResource(R.string.notifications_notification_settings)) },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                Text("Choose which device alerts you receive in Android settings. Turning alerts off keeps your in-app inbox available.")
+                Text(stringResource(R.string.notifications_choose_which_device_alerts_you_receive_in_android_se))
                 Spacer(Modifier.height(12.dp))
-                TextButton(onClick = onEnable) { Text(if (state.enabled) "App notification settings" else if (state.canRequest) "Allow notifications" else "Open app settings") }
+                TextButton(onClick = onEnable) { Text(stringResource(when { state.enabled -> R.string.inbox_app_settings; state.canRequest -> R.string.inbox_allow; else -> R.string.inbox_open_app_settings })) }
                 NotificationCategory.entries.forEach { category ->
                     TextButton(onClick = { onCategory(category) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(category.label, Modifier.weight(1f))
-                        Text(if (state.channels[category] == true) "On" else "Off")
+                        Text(stringResource(category.label), Modifier.weight(1f))
+                        Text(stringResource(if (state.channels[category] == true) R.string.inbox_channel_on else R.string.inbox_channel_off))
                     }
                 }
             }
-        }, confirmButton = { TextButton(onClick = onClose) { Text("Done") } })
+        }, confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.notifications_done)) } })
 }
 
 private fun categoryIcon(category: NotificationCategory): ImageVector = when (category) {
@@ -257,7 +264,7 @@ private fun notificationTime(at: Long): String {
 @Composable
 private fun NotificationsPreview(role: String) {
     val sample = listOf(NotificationEntity(1, 1, if (role == "student") "TASK_RETURNED" else "TASK_SUBMITTED", "Training task updated", 0))
-    NotificationsContent(role, NotificationViewModel.State(recipientId = 1, role = role, notifications = sample), true,
+    NotificationsScreen(role, NotificationViewModel.State(recipientId = 1, role = role, notifications = sample), true,
         SystemNotifications.Status(true, false, false, NotificationCategory.entries.associateWith { true }))
 }
 

@@ -1,5 +1,7 @@
 package sa.edu.iau.cshj.masarak.ui.screens.training
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,57 +23,57 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.launch
 import sa.edu.iau.cshj.masarak.ui.components.BottomBarItem
 import sa.edu.iau.cshj.masarak.ui.viewmodel.AcademicEvaluationUiState
-import sa.edu.iau.cshj.masarak.ui.viewmodel.DEMO_ACADEMIC_EMAIL
+
 import sa.edu.iau.cshj.masarak.ui.viewmodel.EvaluationWeekUi
 import sa.edu.iau.cshj.masarak.ui.viewmodel.MasarakViewModelFactory
+import sa.edu.iau.cshj.masarak.ui.viewmodel.AcademicGradeDraft
 import sa.edu.iau.cshj.masarak.ui.viewmodel.TrainingViewModel
 
 @Composable
-fun AcademicWeeklyEvaluationScreen(
+fun AcademicWeeklyEvaluationRoute(
     recordId: Long,
     onBack: () -> Unit = {},
     onTabSelected: (BottomBarItem) -> Unit = {},
-    academicEmail: String = DEMO_ACADEMIC_EMAIL // replace with the logged-in supervisor's email after login is connected
+    academicEmail: String
 ) {
     val trainingViewModel: TrainingViewModel = viewModel(factory = MasarakViewModelFactory())
     val state by trainingViewModel.academicEvaluation.collectAsState()
-    val scope = rememberCoroutineScope()
+    val drafts by trainingViewModel.gradeDrafts.collectAsState()
 
-    LaunchedEffect(recordId) {
-        trainingViewModel.loadAcademicEvaluation(recordId)
+    LaunchedEffect(recordId, academicEmail) {
+        trainingViewModel.loadAcademicEvaluation(recordId, academicEmail)
     }
 
-    AcademicEvaluationLayout(
+    AcademicWeeklyEvaluationScreen(
         state = state,
         onBack = onBack,
         onTabSelected = onTabSelected,
-        onRetry = { trainingViewModel.loadAcademicEvaluation(recordId) },
-        onSave = { weekId, grade, comment, done ->
-            scope.launch {
-                done(trainingViewModel.saveEvaluation(weekId, grade, comment, academicEmail))
-            }
-        }
+        onRetry = { trainingViewModel.loadAcademicEvaluation(recordId, academicEmail) },
+        drafts = drafts,
+        onDraftChange = trainingViewModel::updateGradeDraft,
+        onSave = { weekId, draft -> trainingViewModel.submitGradeDraft(weekId, draft, academicEmail) }
     )
 }
 
 @Composable
-private fun AcademicEvaluationLayout(
+private fun AcademicWeeklyEvaluationScreen(
     state: AcademicEvaluationUiState,
     previewFrame: Boolean = false,
     onBack: () -> Unit = {},
     onTabSelected: (BottomBarItem) -> Unit = {},
     onRetry: () -> Unit = {},
-    onSave: (Long, String, String, (String?) -> Unit) -> Unit = { _, _, _, _ -> }
+    drafts: Map<Long, AcademicGradeDraft> = emptyMap(),
+    onDraftChange: (Long, AcademicGradeDraft?) -> Unit = { _, _ -> },
+    onSave: (Long, AcademicGradeDraft) -> Unit = { _, _ -> }
 ) {
     TrainingPage(
         BottomBarItem.MyTraining, academic = true, previewFrame = previewFrame, onTabSelected = onTabSelected,
         header = {
             Column {
                 TrainingTitle(
-                    state.studentName.ifBlank { "Weekly Evaluation" }, back = true,
+                    state.studentName.ifBlank { stringResource(R.string.nav_weekly_evaluation) }, back = true,
                     subtitle = state.subtitle.ifBlank { null }, onBack = onBack
                 )
                 // Tasks and Attendance live on the person details screen
@@ -80,11 +82,12 @@ private fun AcademicEvaluationLayout(
         }
     ) {
         when {
-            state.isLoading -> TrainingMessage("Loading weeks…", loading = true)
+            state.accessDenied -> TrainingMessage(stringResource(R.string.training_record_access_denied))
+            state.isLoading -> TrainingMessage(stringResource(R.string.ui_loading_weeks), loading = true)
             state.error != null -> TrainingMessage(state.error, onRetry = onRetry)
-            state.weeks.isEmpty() -> TrainingMessage("${state.studentName} hasn't submitted any training weeks yet.")
+            state.weeks.isEmpty() -> TrainingMessage(stringResource(R.string.ui_1_s_hasn_t_submitted_any_training_weeks_yet, state.studentName))
             else -> state.weeks.forEach { week ->
-                AcademicWeekItem(week, onSave)
+                AcademicWeekItem(week, week.weekId?.let(drafts::get), onDraftChange, onSave)
             }
         }
     }
@@ -93,7 +96,7 @@ private fun AcademicEvaluationLayout(
 @Composable
 private fun AcademicEvaluationTabs(onOtherTab: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 10.dp)) {
-        listOf("Tasks", "Attendance", "Weekly\nEvaluation").forEachIndexed { index, label ->
+        listOf(stringResource(R.string.tasks_tasks), stringResource(R.string.notification_category_attendance), stringResource(R.string.ui_weekly_evaluation)).forEachIndexed { index, label ->
             val selected = index == 2
             Box(
                 Modifier.weight(1f).fillMaxHeight()
@@ -117,34 +120,30 @@ private fun AcademicEvaluationTabs(onOtherTab: () -> Unit = {}) {
 @Composable
 private fun AcademicWeekItem(
     week: EvaluationWeekUi,
-    onSave: (Long, String, String, (String?) -> Unit) -> Unit
+    existingDraft: AcademicGradeDraft?,
+    onDraftChange: (Long, AcademicGradeDraft?) -> Unit,
+    onSave: (Long, AcademicGradeDraft) -> Unit
 ) {
-    var editing by remember(week.weekId) { mutableStateOf(false) }
-    val showForm = week.grade == null || editing
+    val draft = existingDraft ?: AcademicGradeDraft(week.gradeText.orEmpty(), week.comment.orEmpty())
+    val showForm = week.grade == null || draft.editing
 
-    EvaluationWeek(week, supervisorName = "You", showComment = !showForm) {
+    EvaluationWeek(week, supervisorName = stringResource(R.string.ui_you), showComment = !showForm) {
         if (!week.confirmed) {
             Spacer(Modifier.height(10.dp))
-            TrainingText("Attendance not confirmed by the field supervisor yet.", 12, TrainingMuted)
+            TrainingText(stringResource(R.string.academic_weekly_evaluation_attendance_not_confirmed_by_the_field_supervisor_yet), 12, TrainingMuted)
         }
         if (showForm && week.weekId != null) {
             AcademicGradeForm(
-                weekId = week.weekId,
-                initialGrade = week.gradeText.orEmpty(),
-                initialComment = week.comment.orEmpty(),
+                draft = draft,
                 isEdit = week.grade != null,
-                onCancel = if (week.grade != null) ({ editing = false }) else null,
-                onSave = { grade, comment, done ->
-                    onSave(week.weekId, grade, comment) { result ->
-                        if (result == null) editing = false
-                        done(result)
-                    }
-                }
+                onCancel = if (week.grade != null) ({ onDraftChange(week.weekId, null) }) else null,
+                onChange = { onDraftChange(week.weekId, it) },
+                onSave = { onSave(week.weekId, draft) }
             )
         } else if (week.grade != null) {
             Spacer(Modifier.height(4.dp))
-            TextButton(onClick = { editing = true }, contentPadding = PaddingValues(0.dp)) {
-                Text("Edit evaluation", color = TrainingNavy, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            TextButton(onClick = { week.weekId?.let { onDraftChange(it, draft.copy(editing = true)) } }, contentPadding = PaddingValues(0.dp)) {
+                Text(stringResource(R.string.academic_weekly_evaluation_edit_evaluation), color = TrainingNavy, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
         }
     }
@@ -152,27 +151,21 @@ private fun AcademicWeekItem(
 
 @Composable
 private fun AcademicGradeForm(
-    weekId: Long,
-    initialGrade: String,
-    initialComment: String,
+    draft: AcademicGradeDraft,
     isEdit: Boolean,
     onCancel: (() -> Unit)?,
-    onSave: (String, String, (String?) -> Unit) -> Unit
+    onChange: (AcademicGradeDraft) -> Unit,
+    onSave: () -> Unit
 ) {
-    var grade by remember(weekId, initialGrade) { mutableStateOf(initialGrade) }
-    var comment by remember(weekId, initialComment) { mutableStateOf(initialComment) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
-
     HorizontalDivider(Modifier.padding(vertical = 6.dp), color = TrainingLine)
-    TrainingText("YOUR WEEKLY EVALUATION", 12, TrainingMuted, FontWeight.SemiBold)
+    TrainingText(stringResource(R.string.academic_weekly_evaluation_your_weekly_evaluation), 12, TrainingMuted, FontWeight.SemiBold)
     Spacer(Modifier.height(6.dp))
-    TrainingText("Grade", 13, weight = FontWeight.SemiBold)
+    TrainingText(stringResource(R.string.academic_weekly_evaluation_grade), 13, weight = FontWeight.SemiBold)
     Spacer(Modifier.height(4.dp))
     TrainingInput(
-        grade, { grade = it.filter { c -> c.isDigit() || c == '.' }.take(4); error = null },
-        suffix = "/ 10", placeholder = "0–10", keyboardType = KeyboardType.Decimal,
-        minHeight = 44, isError = error != null
+        draft.grade, { if (!draft.saving) onChange(draft.copy(grade = it.filter { c -> c.isDigit() || c == '.' }.take(4), error = null)) },
+        suffix = stringResource(R.string.ui_10), placeholder = stringResource(R.string.ui_0_10), keyboardType = KeyboardType.Decimal,
+        minHeight = 44, isError = draft.error != null
     )
     Spacer(Modifier.height(6.dp))
     Text(
@@ -184,28 +177,22 @@ private fun AcademicGradeForm(
     )
     Spacer(Modifier.height(4.dp))
     TrainingInput(
-        comment, { comment = it.take(500); error = null },
-        placeholder = "What went well, and what to improve", multiline = true, minHeight = 62
+        draft.comment, { if (!draft.saving) onChange(draft.copy(comment = it.take(500), error = null)) },
+        placeholder = stringResource(R.string.evaluation_comment_hint), multiline = true, minHeight = 62
     )
-    if (error != null) {
+    if (draft.error != null) {
         Spacer(Modifier.height(6.dp))
-        TrainingText(error!!, 13, TrainingError, FontWeight.Medium)
+        TrainingText(stringResource(draft.error), 13, TrainingError, FontWeight.Medium)
     }
     Spacer(Modifier.height(8.dp))
     TrainingAction(
-        label = if (isEdit) "Update evaluation" else "Save evaluation",
-        loading = saving,
-        onClick = {
-            saving = true
-            onSave(grade, comment) { result ->
-                saving = false
-                error = result
-            }
-        }
+        label = stringResource(if (isEdit) R.string.evaluation_update else R.string.evaluation_save),
+        loading = draft.saving,
+        onClick = onSave
     )
     if (onCancel != null) {
-        TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-            Text("Cancel", color = TrainingMuted, fontSize = 13.sp)
+        TextButton(onClick = onCancel, enabled = !draft.saving, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.date_picker_dialog_cancel), color = TrainingMuted, fontSize = 13.sp)
         }
     }
 }
@@ -224,4 +211,4 @@ private val previewAcademic = AcademicEvaluationUiState(
 
 @Preview(name = "Academic Weekly Evaluation", widthDp = 390, heightDp = 844)
 @Composable
-private fun AcademicWeeklyEvaluationPreview() = MaterialTheme { AcademicEvaluationLayout(previewAcademic, previewFrame = true) }
+private fun AcademicWeeklyEvaluationPreview() = MaterialTheme { AcademicWeeklyEvaluationScreen(previewAcademic, previewFrame = true) }

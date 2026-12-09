@@ -72,6 +72,10 @@ class MasarakViewModelFactory : ViewModelProvider.Factory {
                 NotificationViewModel(notificationRepository) as T
             }
 
+            modelClass == NotificationSessionViewModel::class.java -> {
+                NotificationSessionViewModel(notificationRepository, NotificationTargetRepository(db)) as T
+            }
+
             else -> {
                 throw IllegalArgumentException(
                     "Unknown ViewModel class: ${modelClass.name}"

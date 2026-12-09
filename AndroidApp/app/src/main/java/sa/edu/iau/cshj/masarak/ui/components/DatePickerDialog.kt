@@ -1,5 +1,7 @@
 package sa.edu.iau.cshj.masarak.ui.components
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -28,6 +30,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.clickable
 private val DateNavy = Color(0xFF0C0D45)
 
@@ -68,19 +72,24 @@ private fun DatePickerLayout(
     }
     val currentMonth = YearMonth.of(displayedYear, displayedMonth)
 
-    val safeSelectedDay = selectedDay.coerceIn(
-        1,
+    val lastSelectableDay = if (currentMonth == YearMonth.from(today)) {
+        today.dayOfMonth
+    } else {
         currentMonth.lengthOfMonth()
-    )
+    }
+    val chosenDate = currentMonth.atDay(selectedDay.coerceIn(1, lastSelectableDay))
+    val locale = LocalConfiguration.current.locales[0]
+    val dateHeading = chosenDate.format(DateTimeFormatter.ofPattern("EEE, d MMM", locale))
+    val monthHeading = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale))
 
     Surface(
         modifier = Modifier.widthIn(max = 340.dp).fillMaxWidth(),
         shape = RoundedCornerShape(22.dp), color = Color.White
     ) {
         Column(Modifier.padding(18.dp)) {
-            Text("Select date", color = Color(0xFF55555F), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.date_picker_dialog_select_date), color = Color(0xFF55555F), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(16.dp))
-            Text("Mon, 14 Sep", color = DateNavy, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text(dateHeading, color = DateNavy, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
             HorizontalDivider(color = Color(0xFFE3E3E8))
             Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -97,33 +106,26 @@ private fun DatePickerLayout(
                 ) {
                     Icon(
                         Icons.Outlined.ChevronLeft,
-                        contentDescription = "Previous month",
+                        contentDescription = stringResource(R.string.date_picker_dialog_previous_month),
                         tint = DateNavy
                     )
                 }
                 Text(
-                    "${
-                        YearMonth.of(displayedYear, displayedMonth).month.name.lowercase()
-                            .replaceFirstChar { it.uppercase() }
-                    } $displayedYear", Modifier.weight(1f).padding(horizontal = 10.dp),
+                    monthHeading, Modifier.weight(1f).padding(horizontal = 10.dp),
                     color = DateNavy, fontWeight = FontWeight.SemiBold
                 )
 
                 IconButton(
+                    enabled = currentMonth.isBefore(YearMonth.from(today)),
                     onClick = {
-                        val nextMonth =
-                            YearMonth.of(displayedYear, displayedMonth)
-                                .plusMonths(1)
-
-                        if (!nextMonth.atDay(1).isAfter(today)) {
-                            displayedMonth = nextMonth.monthValue
-                            displayedYear = nextMonth.year
-                        }
+                        val nextMonth = currentMonth.plusMonths(1)
+                        displayedMonth = nextMonth.monthValue
+                        displayedYear = nextMonth.year
                     }
                 ) {
                     Icon(
                         Icons.Outlined.ChevronRight,
-                        contentDescription = "Next month",
+                        contentDescription = stringResource(R.string.date_picker_dialog_next_month),
                         tint = DateNavy
                     )
                 }
@@ -136,52 +138,41 @@ private fun DatePickerLayout(
                 }
             }
 
-            val month = YearMonth.of(displayedYear, displayedMonth)
+            val firstDayOffset = currentMonth.atDay(1).dayOfWeek.value % 7
+            val days = List(firstDayOffset) { null } +
+                (1..currentMonth.lengthOfMonth()).map(currentMonth::atDay)
+            val paddedDays = days + List((7 - days.size % 7) % 7) { null }
 
-            val firstDayOffset =
-                month.atDay(1).dayOfWeek.value % 7
-
-            val days =
-                List(firstDayOffset) { "" } +
-                        (1..month.lengthOfMonth()).map { it.toString() }
-
-            val paddedDays =
-                days + List((7 - days.size % 7) % 7) { "" }
-            paddedDays.chunked(7).forEach { week ->                Row(Modifier.fillMaxWidth()) {
-                    week.forEach { day ->
+            paddedDays.chunked(7).forEach { week ->
+                Row(Modifier.fillMaxWidth()) {
+                    week.forEach { date ->
                         Box(Modifier.weight(1f).height(36.dp), contentAlignment = Alignment.Center) {
+                            if (date != null) {
+                                val isSelected = date == chosenDate
+                                val isEnabled = !date.isAfter(today)
 
-                            val dayNumber = day.toIntOrNull()
-                            val isSelected = dayNumber != null &&
-                                    dayNumber == safeSelectedDay &&
-                                    !month.atDay(dayNumber).isAfter(today)
-
-                            val isEnabled = dayNumber != null &&
-                                    !month.atDay(dayNumber ?: 1).isAfter(today)
-
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clickable(enabled = isEnabled) {
-                                        if (dayNumber != null) {
-                                            selectedDay = dayNumber
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clickable(enabled = isEnabled) {
+                                            selectedDay = date.dayOfMonth
                                         }
-                                    }
-                                    .background(
-                                        if (isSelected) DateNavy else Color.Transparent,
-                                        CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = day,
-                                    color = when {
-                                        isSelected -> Color.White
-                                        !isEnabled -> Color(0xFF9C9CA5)
-                                        else -> DateNavy
-                                    },
-                                    fontSize = 13.sp
-                                )
+                                        .background(
+                                            if (isSelected) DateNavy else Color.Transparent,
+                                            CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = date.dayOfMonth.toString(),
+                                        color = when {
+                                            isSelected -> Color.White
+                                            !isEnabled -> Color(0xFF9C9CA5)
+                                            else -> DateNavy
+                                        },
+                                        fontSize = 13.sp
+                                    )
+                                }
                             }
 
                         }
@@ -189,36 +180,22 @@ private fun DatePickerLayout(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text("Choose the day you completed the task. Future days aren’t available.", color = Color(0xFF55555F), fontSize = 12.sp, lineHeight = 16.sp)
+            Text(stringResource(R.string.date_picker_dialog_choose_the_day_you_completed_the_task_future_days_ar), color = Color(0xFF55555F), fontSize = 12.sp, lineHeight = 16.sp)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("Cancel", color = Color(0xFF00696E)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.date_picker_dialog_cancel), color = Color(0xFF00696E)) }
 
                 TextButton(
                     onClick = {
-                        val safeDay = selectedDay.coerceIn(
-                            1,
-                            YearMonth.of(displayedYear, displayedMonth).lengthOfMonth()
+                        onDateSelected(
+                            chosenDate.atStartOfDay(java.time.ZoneId.systemDefault())
+                                .toInstant().toEpochMilli()
                         )
-
-                        val chosenDate = LocalDate.of(
-                            displayedYear,
-                            displayedMonth,
-                            safeDay
-                        )
-
-                        if (!chosenDate.isAfter(today)) {
-                            onDateSelected(
-                                chosenDate.atStartOfDay(
-                                    java.time.ZoneId.systemDefault()
-                                ).toInstant().toEpochMilli()
-                            )
-                            onDismiss()
-                        }
+                        onDismiss()
                     }
                 ) {
                     Text(
-                        "OK",
+                        stringResource(R.string.date_picker_dialog_confirm),
                         color = Color(0xFF00696E),
                         fontWeight = FontWeight.Bold
                     )

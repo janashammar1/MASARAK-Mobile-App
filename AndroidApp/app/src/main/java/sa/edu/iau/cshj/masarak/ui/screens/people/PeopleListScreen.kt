@@ -1,5 +1,7 @@
 package sa.edu.iau.cshj.masarak.ui.screens.people
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -45,11 +47,11 @@ internal val PeopleTeal = Color(0xFF00696E)
 internal val PeopleLilac = Color(0xFFE3E4F2)
 
 @Composable
-fun PeopleListScreen() =
-    PeopleListScreen(isAcademic = true, supervisorId = null)
+fun PeopleListRoute() =
+    PeopleListRoute(isAcademic = true, supervisorId = null)
 
 @Composable
-fun PeopleListScreen(
+fun PeopleListRoute(
     isAcademic: Boolean,
     supervisorId: Long? = null,
     onPersonClick: (String, Long) -> Unit = { _, _ -> },
@@ -59,7 +61,7 @@ fun PeopleListScreen(
     val preview = LocalInspectionMode.current
 
     if (preview) {
-        PeopleListLayout(
+        PeopleListScreen(
             academic = isAcademic,
             preview = true,
             onPersonClick = onPersonClick,
@@ -85,7 +87,7 @@ fun PeopleListScreen(
             }
         }
 
-        PeopleListLayout(
+        PeopleListScreen(
             academic = isAcademic,
             preview = false,
             people = people,
@@ -100,7 +102,7 @@ fun PeopleListScreen(
 }
 
 @Composable
-internal fun PeopleListLayout(
+internal fun PeopleListScreen(
     academic: Boolean,
     preview: Boolean,
     people: List<SupervisorPersonRow> = emptyList(),
@@ -180,7 +182,7 @@ internal fun PeopleListLayout(
                 when {
                     preview -> {
                         PeopleText(
-                            "Preview",
+                            stringResource(R.string.people_list_preview),
                             13,
                             PeopleMuted,
                             modifier = Modifier.padding(20.dp)
@@ -189,7 +191,7 @@ internal fun PeopleListLayout(
 
                     supervisorId == null || supervisorId <= 0L -> {
                         PeopleText(
-                            "Unable to identify the current supervisor",
+                            stringResource(R.string.people_list_unable_to_identify_the_current_supervisor),
                             13,
                             PeopleMuted,
                             modifier = Modifier.padding(20.dp)
@@ -777,7 +779,7 @@ internal fun PeopleInput(
 @Composable
 private fun StudentsPreview() =
     MaterialTheme {
-        PeopleListLayout(
+        PeopleListScreen(
             academic = true,
             preview = true
         )
@@ -792,7 +794,7 @@ private fun StudentsPreview() =
 @Composable
 private fun TraineesPreview() =
     MaterialTheme {
-        PeopleListLayout(
+        PeopleListScreen(
             academic = false,
             preview = true
         )

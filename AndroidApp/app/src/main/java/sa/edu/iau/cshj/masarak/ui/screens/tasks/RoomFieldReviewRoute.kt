@@ -1,18 +1,26 @@
 package sa.edu.iau.cshj.masarak.ui.screens.tasks
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.room.withTransaction
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import androidx.lifecycle.viewmodel.compose.viewModel
+import sa.edu.iau.cshj.masarak.R
 import sa.edu.iau.cshj.masarak.data.DatabaseProvider
-import sa.edu.iau.cshj.masarak.data.entity.TaskReviewEntity
-import sa.edu.iau.cshj.masarak.data.entity.TaskSubmissionEntity
+import sa.edu.iau.cshj.masarak.data.repository.FieldReviewRepository
 import sa.edu.iau.cshj.masarak.ui.components.BottomBarItem
+import sa.edu.iau.cshj.masarak.ui.components.openLocalDocument
+import sa.edu.iau.cshj.masarak.ui.viewmodel.FieldReviewViewModel
 
 @Composable
 fun RoomFieldReviewRoute(
@@ -21,200 +29,36 @@ fun RoomFieldReviewRoute(
     onBack: () -> Unit,
     onTab: (BottomBarItem) -> Unit
 ) {
-    val db = DatabaseProvider.db
-    val dao = db.taskDao()
-    val scope = rememberCoroutineScope()
-
-    var submission by remember(submissionId, reviewerId) {
-        mutableStateOf<TaskSubmissionEntity?>(null)
+    val model = viewModel<FieldReviewViewModel>(key = "field-review-$reviewerId-$submissionId") {
+        FieldReviewViewModel(FieldReviewRepository(DatabaseProvider.db), submissionId, reviewerId)
     }
-
-    var name by remember(submissionId, reviewerId) {
-        mutableStateOf("")
+    val state by model.state.collectAsState()
+    val context = LocalContext.current
+    LaunchedEffect(state.saved) {
+        if (state.saved) onBack()
     }
-
-    var evidence by remember(submissionId, reviewerId) {
-        mutableStateOf("")
-    }
-
-    var feedback by remember(submissionId, reviewerId) {
-        mutableStateOf("")
-    }
-
-    var loading by remember(submissionId, reviewerId) {
-        mutableStateOf(true)
-    }
-
-    var saving by remember(submissionId, reviewerId) {
-        mutableStateOf(false)
-    }
-
-    var error by remember(submissionId, reviewerId) {
-        mutableStateOf<String?>(null)
-    }
-
-    LaunchedEffect(submissionId, reviewerId) {
-        try {
-            check(
-                dao.isAcceptedFieldReviewer(
-                    submissionId,
-                    reviewerId
-                )
-            ) {
-                "You are not linked to this student's training."
-            }
-
-            val data = dao.getSubmissionById(submissionId)
-                ?: throw IllegalStateException(
-                    "Task submission not found."
-                )
-
-            check(
-                dao.latestSubmissionId(submissionId) == submissionId
-            ) {
-                "The student has submitted a newer attempt. Reopen the task."
-            }
-
-            name = dao.submissionStudentName(
-                submissionId
-            ).orEmpty()
-
-            evidence = dao.getAttachmentsForSubmission(
-                submissionId
-            ).first().joinToString("\n") {
-                it.fileName
-            }
-
-            feedback = dao.getReviewsForSubmission(
-                submissionId
-            ).first()
-                .filter {
-                    it.reviewerId == reviewerId &&
-                            it.reviewStage.equals(
-                                "Field",
-                                ignoreCase = true
-                            )
-                }
-                .maxByOrNull { it.reviewedAt }
-                ?.comment
-                .orEmpty()
-
-            submission = data
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.message ?: "Unable to load task."
-        } finally {
-            loading = false
+    val details = state.details
+    if (details == null) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(20.dp)) {
+            Text(stringResource(if (state.loading) R.string.field_review_loading
+                else state.error ?: R.string.field_review_not_found))
+            TextButton(onClick = onBack) { Text(stringResource(R.string.action_back)) }
         }
-    }
-
-    val task = submission
-
-    if (task == null) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(20.dp)
-        ) {
-            Text(
-                text = if (loading) {
-                    "Loading task..."
-                } else {
-                    error ?: "Task not found."
-                }
-            )
-
-            TextButton(onClick = onBack) {
-                Text("Back")
-            }
-        }
-
         return
     }
-
     ReviewTaskScreen(
-        submission = task,
-        studentName = name,
-        evidenceName = evidence,
-        initialFeedback = feedback,
-        saving = saving,
-        errorMessage = error,
+        submission = details.submission,
+        studentName = details.studentName,
+        evidenceName = "",
+        attachments = details.attachments,
+        onOpenAttachment = { openLocalDocument(context, it.fileRef, it.mimeType) },
+        controlledFeedback = state.feedback,
+        onFeedbackChange = model::editFeedback,
+        saving = state.saving,
+        errorMessage = state.error?.let { stringResource(it) },
         chatUnreadCount = 0,
         onBack = onBack,
         onBottomBarItemSelected = onTab,
-        onSaveReview = { decision, comment ->
-            if (!saving) {
-                if (
-                    decision != "Approved" &&
-                    comment.isBlank()
-                ) {
-                    error =
-                        "Add feedback before returning or marking the task incomplete."
-                } else {
-                    saving = true
-                    error = null
-
-                    scope.launch {
-                        try {
-                            db.withTransaction {
-                                check(
-                                    dao.isAcceptedFieldReviewer(
-                                        submissionId,
-                                        reviewerId
-                                    )
-                                ) {
-                                    "You are no longer linked to this training."
-                                }
-
-                                check(
-                                    dao.latestSubmissionId(
-                                        submissionId
-                                    ) == submissionId
-                                ) {
-                                    "A newer attempt is available. Reopen the task."
-                                }
-
-                                val prior =
-                                    dao.getReviewByReviewerAndStage(
-                                        submissionId = submissionId,
-                                        reviewerId = reviewerId,
-                                        reviewStage = "Field"
-                                    )
-
-                                val review = TaskReviewEntity(
-                                    reviewId = prior?.reviewId ?: 0L,
-                                    submissionId = submissionId,
-                                    reviewerId = reviewerId,
-                                    reviewStage = "Field",
-                                    decision = decision,
-                                    comment = comment.trim().takeIf {
-                                        it.isNotEmpty()
-                                    },
-                                    reviewedAt =
-                                        System.currentTimeMillis()
-                                )
-
-                                if (prior == null) {
-                                    dao.insertReview(review)
-                                } else {
-                                    dao.updateReview(review)
-                                }
-                            }
-
-                            onBack()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            error = e.message
-                                ?: "Review was not saved. Try again."
-                        } finally {
-                            saving = false
-                        }
-                    }
-                }
-            }
-        }
+        onSaveReview = model::save
     )
 }

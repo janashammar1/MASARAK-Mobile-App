@@ -1,6 +1,7 @@
 package sa.edu.iau.cshj.masarak.ui.viewmodel
 
 import java.util.Locale
+import sa.edu.iau.cshj.masarak.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -19,7 +20,7 @@ import sa.edu.iau.cshj.masarak.notifications.NotificationEvent
 class NotificationViewModel(private val notificationRepository: NotificationDataSource) : ViewModel() {
     data class State(
         val recipientId: Long? = null, val role: String? = null,
-        val isLoading: Boolean = false, val error: String? = null, val actionError: String? = null,
+        val isLoading: Boolean = false, val error: Int? = null, val actionError: Int? = null,
         val notifications: List<NotificationEntity> = emptyList(),
         val category: NotificationCategory? = null, val unreadOnly: Boolean = false,
         val isSaving: Boolean = false
@@ -31,8 +32,6 @@ class NotificationViewModel(private val notificationRepository: NotificationData
     }
     private val mutableState = MutableStateFlow(State())
     val state = mutableState.asStateFlow()
-    private val mutableNotifications = MutableStateFlow<List<NotificationEntity>>(emptyList())
-    val notifications = mutableNotifications.asStateFlow()
     private var loadJob: Job? = null
     private var actionJob: Job? = null
 
@@ -43,21 +42,14 @@ class NotificationViewModel(private val notificationRepository: NotificationData
         mutableState.value = State(recipientId = user.userId, role = expected, isLoading = true)
         val actual = user.role.trim().lowercase(Locale.ROOT).replace(' ', '_').removeSuffix("_supervisor")
         if (expected !in setOf("student", "academic", "field") || expected != actual) {
-            mutableState.value = State(recipientId = user.userId, role = expected, error = "This account does not match the selected role.")
+            mutableState.value = State(recipientId = user.userId, role = expected, error = R.string.inbox_account_mismatch)
             return
         }
         observe(user.userId, expected)
     }
 
-    // Compatibility with the existing ViewModel API.
-    fun loadNotifications(recipientId: Long) {
-        reset()
-        mutableState.value = State(recipientId = recipientId, isLoading = true)
-        observe(recipientId, null)
-    }
     private fun reset() {
         loadJob?.cancel(); actionJob?.cancel()
-        mutableNotifications.value = emptyList()
         mutableState.value = State()
     }
     private fun observe(id: Long, role: String?) {
@@ -66,19 +58,16 @@ class NotificationViewModel(private val notificationRepository: NotificationData
                 notificationRepository.getNotificationsForUser(id).collect { values ->
                     val owned = values.filter { it.recipientId == id }.sortedWith(
                         compareByDescending<NotificationEntity> { it.createdAt }.thenByDescending { it.notificationId })
-                    mutableNotifications.value = owned
                     mutableState.value = mutableState.value.copy(recipientId = id, role = role, notifications = owned, isLoading = false, error = null)
                 }
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (_: Exception) {
-                mutableNotifications.value = emptyList()
-                mutableState.value = State(recipientId = id, role = role, error = "Could not load notifications. Please retry.")
+                mutableState.value = State(recipientId = id, role = role, error = R.string.inbox_load_error)
             }
         }
     }
     fun selectCategory(category: NotificationCategory?) { mutableState.value = mutableState.value.copy(category = category) }
     fun showUnread(only: Boolean) { mutableState.value = mutableState.value.copy(unreadOnly = only) }
-    suspend fun sendNotification(notification: NotificationEntity): Long = notificationRepository.insertNotification(notification)
 
     fun markAsRead(notificationId: Long) {
         val current = mutableState.value
@@ -99,7 +88,7 @@ class NotificationViewModel(private val notificationRepository: NotificationData
             try { block() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
-                if (mutableState.value.recipientId == id) mutableState.value = mutableState.value.copy(actionError = "Could not update notifications. Please try again.")
+                if (mutableState.value.recipientId == id) mutableState.value = mutableState.value.copy(actionError = R.string.inbox_update_error)
             } finally {
                 if (mutableState.value.recipientId == id) mutableState.value = mutableState.value.copy(isSaving = false)
             }
