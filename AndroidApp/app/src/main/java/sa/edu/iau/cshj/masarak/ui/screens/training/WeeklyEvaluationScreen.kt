@@ -63,9 +63,9 @@ private fun WeeklyEvaluationScreen(
 ) {
     TrainingPage(BottomBarItem.Home, scrolled = scrolled, previewFrame = previewFrame, onTabSelected = onTabSelected, header = { TrainingTitle(stringResource(R.string.nav_weekly_evaluation), back = true, onBack = onBack) }) {
         when {
-            state.isLoading -> TrainingMessage("Loading your evaluations…", loading = true)
-            state.error != null -> TrainingMessage(state.error, onRetry = onRetry)
-            state.weeks.isEmpty() -> TrainingMessage("No training weeks yet. Your grades will appear here.")
+            state.isLoading -> TrainingMessage(stringResource(R.string.evaluation_loading), loading = true)
+            state.error != null -> TrainingMessage(stringResource(state.error), onRetry = onRetry)
+            state.weeks.isEmpty() -> TrainingMessage(stringResource(R.string.evaluation_no_weeks))
             else -> {
                 EvaluationProgress(state)
                 state.weeks.forEach { week ->
@@ -131,10 +131,10 @@ internal fun EvaluationWeek(
             if (week.gradeText != null) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     TrainingText(week.gradeText, 25, TrainingNavy, FontWeight.Bold)
-                    TrainingText(" / 10", 12, TrainingMuted, FontWeight.SemiBold, Modifier.padding(bottom = 3.dp))
+                    TrainingText(stringResource(R.string.evaluation_out_of_ten), 12, TrainingMuted, FontWeight.SemiBold, Modifier.padding(bottom = 3.dp))
                 }
             } else if (week.status != null) {
-                TrainingText(week.status, 13, TrainingMuted)
+                TrainingText(stringResource(week.status), 13, TrainingMuted)
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 10.dp), color = TrainingLine)
@@ -181,7 +181,7 @@ private val previewEvaluation = WeeklyEvaluationUiState(
     bars = listOf("W1" to 8f, "W2" to 9f),
     weeks = listOf(
         EvaluationWeekUi(3, 3, "14–18 September", listOf("Fix the navigation bug", "Build the sign-up form"),
-            null, null, null, "Week in progress", false),
+            null, null, null, R.string.evaluation_status_in_progress, false),
         EvaluationWeekUi(2, 2, "7–11 September", listOf("Design the database", "Build the login API", "Connect login to the app"),
             9f, "9", "Strong week. Your work was clear and well organised.", null, true),
         EvaluationWeekUi(1, 1, "31 August–4 September", listOf("Set up the development environment", "Build the sign-up screen", "Write validation tests"),

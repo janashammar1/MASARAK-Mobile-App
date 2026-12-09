@@ -45,7 +45,7 @@ data class TrainingWeekUi(
 
 data class MyTrainingUiState(
     val isLoading: Boolean = true,
-    val error: String? = null,
+    val error: Int? = null, // string resource
     val hasRecord: Boolean = false,
     val organization: String = "",
     val period: String = "",
@@ -70,13 +70,13 @@ data class EvaluationWeekUi(
     val grade: Float?,
     val gradeText: String?,
     val comment: String?,
-    val status: String?,
+    val status: Int?, // string resource
     val confirmed: Boolean
 )
 
 data class WeeklyEvaluationUiState(
     val isLoading: Boolean = true,
-    val error: String? = null,
+    val error: Int? = null, // string resource
     val academicName: String? = null,
     val gradedCount: Int = 0,
     val totalWeeks: Int = 0,
@@ -87,9 +87,12 @@ data class WeeklyEvaluationUiState(
 data class AcademicEvaluationUiState(
     val accessDenied: Boolean = false,
     val isLoading: Boolean = true,
-    val error: String? = null,
+    val error: Int? = null, // string resource
     val studentName: String = "",
-    val subtitle: String = "",
+    val organization: String = "",
+    val currentWeekNo: Int = 0,
+    val confirmedHours: String = "0",
+    val targetHours: String = "0",
     val studentId: Long = 0L,
     val weeks: List<EvaluationWeekUi> = emptyList()
 )
@@ -246,9 +249,9 @@ internal object TrainingLogic {
                 comment = evaluation?.comment,
                 status = when {
                     evaluation != null -> null
-                    no == current && !ended -> "Week in progress"
-                    week == null -> "Week not submitted"
-                    else -> "Not graded yet"
+                    no == current && !ended -> R.string.evaluation_status_in_progress
+                    week == null -> R.string.evaluation_status_not_submitted
+                    else -> R.string.evaluation_status_not_graded
                 },
                 confirmed = week?.confirmedAt != null
             )
@@ -267,7 +270,7 @@ internal object TrainingLogic {
     // ---------- Weekly Evaluation (academic supervisor) ----------
 
     fun academicEvaluation(data: TrainingSnapshot, now: Long, zone: ZoneId = ZoneId.systemDefault()): AcademicEvaluationUiState {
-        val record = data.record ?: return AcademicEvaluationUiState(isLoading = false, error = "Training record not found.")
+        val record = data.record ?: return AcademicEvaluationUiState(isLoading = false, error = R.string.training_no_record)
         val weeks = latestWeeks(data.weeks)
         val evaluations = data.evaluations.associateBy { it.weekId }
         val tasks = tasksByWeek(record, data.submissions)
@@ -276,10 +279,12 @@ internal object TrainingLogic {
 
         return AcademicEvaluationUiState(
             isLoading = false,
-            studentName = data.student?.fullName.orEmpty().ifBlank { "Student" },
+            studentName = data.student?.fullName.orEmpty(),
             studentId = record.studentId,
-            subtitle = "${record.trainingOrganization} · Week ${current.coerceAtLeast(1)} · " +
-                    "${hoursText(confirmedMinutes)} / ${hoursText(record.targetMinutes.toLong())} h",
+            organization = record.trainingOrganization,
+            currentWeekNo = current.coerceAtLeast(1),
+            confirmedHours = hoursText(confirmedMinutes),
+            targetHours = hoursText(record.targetMinutes.toLong()),
             // Only weeks the student submitted can be graded
             weeks = weeks.values.sortedByDescending { it.weekNo }.map { week ->
                 val evaluation = evaluations[week.weekId]
@@ -288,7 +293,7 @@ internal object TrainingLogic {
                     tasks = tasks[week.weekNo].orEmpty(),
                     grade = evaluation?.gradeOutOf10, gradeText = evaluation?.gradeOutOf10?.let(::gradeText),
                     comment = evaluation?.comment,
-                    status = if (evaluation == null) "Not evaluated yet" else null,
+                    status = if (evaluation == null) R.string.evaluation_status_not_evaluated else null,
                     confirmed = week.confirmedAt != null
                 )
             }

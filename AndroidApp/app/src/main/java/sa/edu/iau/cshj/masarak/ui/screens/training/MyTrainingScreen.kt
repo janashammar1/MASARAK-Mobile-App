@@ -95,7 +95,7 @@ internal fun TrainingPage(
         ) {
             AppBottomBar(
                 selectedItem = selected,
-                thirdTabLabel = if (academic) "Students" else "My Training",
+                thirdTabLabel = stringResource(if (academic) R.string.nav_students else R.string.nav_my_training),
                 chatUnreadCount = if (academic) 0 else 2,
                 onItemSelected = onTabSelected
             )
@@ -138,7 +138,7 @@ internal fun TrainingTitle(title: String, back: Boolean = false, subtitle: Strin
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (back) {
-            Icon(Icons.Outlined.ArrowBack, "Back", Modifier.size(21.dp).clickable(onClick = onBack), tint = TrainingInk)
+            Icon(Icons.Outlined.ArrowBack, stringResource(R.string.action_back), Modifier.size(21.dp).clickable(onClick = onBack), tint = TrainingInk)
             Spacer(Modifier.width(18.dp))
         }
         Column {
@@ -364,7 +364,7 @@ private fun MyTrainingScreen(
     TrainingPage(BottomBarItem.MyTraining, previewFrame = previewFrame, onTabSelected = onTabSelected, header = { TrainingTitle(stringResource(R.string.nav_my_training)) }) {
         when {
             state.isLoading -> TrainingMessage(stringResource(R.string.ui_loading_your_training), loading = true)
-            state.error != null -> TrainingMessage(state.error, onRetry = onRetry)
+            state.error != null -> TrainingMessage(stringResource(state.error), onRetry = onRetry)
             !state.hasRecord -> TrainingMessage(stringResource(R.string.ui_you_don_t_have_a_training_record_yet))
             else -> {
                 if (showTrainingRecord) TrainingRecord(state)
@@ -396,7 +396,7 @@ private fun TrainingRecord(state: MyTrainingUiState) {
 
 @Composable
 private fun SupervisorRow(supervisor: SupervisorUi, academic: Boolean) {
-    val role = if (academic) "Academic Supervisor" else "Field Supervisor"
+    val role = stringResource(if (academic) R.string.role_academic_supervisor else R.string.role_field_supervisor)
     val accepted = supervisor.status == "accepted" && supervisor.name != null
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
@@ -411,14 +411,16 @@ private fun SupervisorRow(supervisor: SupervisorUi, academic: Boolean) {
             if (accepted) {
                 TrainingText(supervisor.name!!, 13, weight = FontWeight.Bold)
                 TrainingText(
-                    if (academic) "$role · grades your weekly evaluation"
-                    else "$role · reviews tasks and confirms attendance",
+                    stringResource(
+                        if (academic) R.string.training_academic_role_caption else R.string.training_field_role_caption,
+                        role
+                    ),
                     12, TrainingMuted
                 )
             } else {
                 TrainingText(role, 13, weight = FontWeight.Bold)
                 TrainingText(
-                    if (supervisor.status == "pending") "Linking request waiting in Profile" else "Not linked yet · add one in Profile",
+                    stringResource(if (supervisor.status == "pending") R.string.training_link_pending else R.string.training_link_missing),
                     12, TrainingTeal, FontWeight.SemiBold
                 )
             }
@@ -520,7 +522,7 @@ private fun TrainingReport(fileName: String, onOpen: () -> Unit = {}, onRemove: 
             TrainingGlyph(Icons.Outlined.Description)
             TrainingText(fileName, 12, weight = FontWeight.Medium, modifier = Modifier.widthIn(max = 220.dp))
             if (onRemove != null) {
-                Icon(Icons.Outlined.Close, "Remove report", Modifier.size(15.dp).clickable(onClick = onRemove), tint = TrainingMuted)
+                Icon(Icons.Outlined.Close, stringResource(R.string.training_remove_report), Modifier.size(15.dp).clickable(onClick = onRemove), tint = TrainingMuted)
             }
         }
     }
