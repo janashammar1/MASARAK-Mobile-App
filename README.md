@@ -35,7 +35,11 @@ The application creates missing demo accounts with password `password123`. Exist
 | Field supervisor | `supervisor.field2@iau.edu.sa` |
 | Academic supervisor | `supervisor.academic@iau.edu.sa` |
 
-New seeded training records start on the date they are created and have a target of 240 minutes. A missing demo task, Build the login API, is seeded for the first student's first record. The 18/100 hours, Week 3, and accepted supervisor links seen in an existing demo belong to that installation.
+The application uses a default training target of **240 hours** for each new training record. This target is stored in minutes (240 × 60) to support accurate duration calculations and progress tracking.
+
+If the first student's first training record does not contain any tasks, the application seeds it with a demo task titled **"Build the login API."**
+
+The values displayed in the existing demo installation, including **18/100 hours**, **Week 3**, and the accepted supervisor links, are specific to that installation and should not be considered default values for all users.
 
 To prepare samples on one device, send linking requests from the supervisor accounts and accept them from the student's Profile. Submit tasks and a weekly attendance record from the student account, using a non-personal sample PDF for the report. From the field account, review tasks and confirm attendance. From the academic account, review task relevance and grade an eligible week. Exchange messages, then reopen the app to verify that the local samples remain available.
 
