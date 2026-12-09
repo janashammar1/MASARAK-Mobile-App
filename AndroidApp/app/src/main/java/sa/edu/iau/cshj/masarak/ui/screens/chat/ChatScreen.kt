@@ -1,5 +1,7 @@
 package sa.edu.iau.cshj.masarak.ui.screens.chat
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -92,7 +94,7 @@ fun ChatScreen(
             .statusBarsPadding()
     ) {
         Text(
-            text = "Chat",
+            text = stringResource(R.string.chat_chat),
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             color = Navy,
@@ -118,7 +120,7 @@ fun ChatScreen(
         ) {
             if (conversations.isEmpty()) {
                 Text(
-                    text = "No linked contacts yet.",
+                    text = stringResource(R.string.chat_no_linked_contacts_yet),
                     modifier = Modifier.padding(16.dp),
                     color = Color.Gray
                 )
@@ -139,7 +141,7 @@ fun ChatScreen(
         }
 
         Text(
-            text = "Chat is for quick questions. Task feedback and attendance stay in their own sections.",
+            text = stringResource(R.string.chat_chat_is_for_quick_questions_task_feedback_and_attend),
             fontSize = 10.sp,
             color = Color(0xFF55545A),
             lineHeight = 14.sp,
@@ -352,7 +354,7 @@ private fun ConversationItem(
 
         Icon(
             imageVector = Icons.Outlined.ChevronRight,
-            contentDescription = "Open conversation",
+            contentDescription = stringResource(R.string.chat_open_conversation),
             tint = Color(0xFF4E4E55),
             modifier = Modifier.size(19.dp)
         )

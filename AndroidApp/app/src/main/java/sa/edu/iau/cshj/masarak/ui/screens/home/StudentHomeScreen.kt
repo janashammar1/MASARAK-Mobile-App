@@ -1,5 +1,8 @@
 package sa.edu.iau.cshj.masarak.ui.screens.home
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -124,18 +127,29 @@ internal fun MahaHomeHeader(
             Surface(onClick = onNotifications, shape = RoundedCornerShape(15.dp), color = Color.White,
                 border = androidx.compose.foundation.BorderStroke(1.dp, MahaLine)) {
                 Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Notifications, contentDescription = "Notifications",
+                    Icon(Icons.Outlined.Notifications, contentDescription = stringResource(R.string.student_home_notifications),
                         tint = MahaInk, modifier = Modifier.size(20.dp))
                 }
             }
         }
     }
     Spacer(Modifier.height(14.dp))
+    val greetingId = when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
+        in 0..11 -> R.string.home_greeting_morning
+        in 12..17 -> R.string.home_greeting_afternoon
+        else -> R.string.home_greeting_evening
+    }
+    val greeting = stringResource(greetingId, firstName)
+    val nameIndex = greeting.lastIndexOf(firstName)
     Text(buildAnnotatedString {
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        append(when (hour) { in 0..11 -> "Good morning, "; in 12..17 -> "Good afternoon, "; else -> "Good evening, " })
-        withStyle(SpanStyle(color = Color(0xFF5D5491), fontStyle = FontStyle.Italic,
-            fontWeight = FontWeight.Bold)) { append(firstName) }
+        if (firstName.isEmpty() || nameIndex < 0) {
+            append(greeting)
+        } else {
+            append(greeting.substring(0, nameIndex))
+            withStyle(SpanStyle(color = Color(0xFF5D5491), fontStyle = FontStyle.Italic,
+                fontWeight = FontWeight.Bold)) { append(firstName) }
+            append(greeting.substring(nameIndex + firstName.length))
+        }
     }, color = MahaInk, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold)
     Spacer(Modifier.height(14.dp))
 }
@@ -224,21 +238,20 @@ internal fun MahaTileIcon(icon: ImageVector, color: Color = MahaLilac, ink: Colo
 }
 
 @Composable
-fun StudentHomeScreen(
+fun StudentHomeRoute(
     onWeeklyEvaluation: () -> Unit = {},
     onTasksClick: () -> Unit = {},
     onAddTask: () -> Unit = {},
     onNotifications: () -> Unit = {},
     onTabSelected: (BottomBarItem) -> Unit = {},
     currentUser: UserEntity? = null,
-    chatUnreadCount: Int? = null
+    chatUnreadCount: Int? = null,
+    homeViewModel: StudentHomeViewModel
 ) {
-    val homeViewModel: StudentHomeViewModel = viewModel(factory = StudentHomeViewModel.Factory)
     val state by homeViewModel.state.collectAsState()
-    LaunchedEffect(currentUser?.userId, currentUser?.role) { homeViewModel.load(currentUser) }
     // Prevent another account's state from being shown during an account switch.
     val visible = if (state.userId == currentUser?.userId) state else StudentHomeViewModel.State(isLoading = currentUser != null)
-    StudentHomeLayout(
+    StudentHomeScreen(
         onWeeklyEvaluation = onWeeklyEvaluation,
         onTasksClick = onTasksClick,
         onAddTask = onAddTask,
@@ -252,7 +265,7 @@ fun StudentHomeScreen(
 }
 
 @Composable
-private fun StudentHomeLayout(
+private fun StudentHomeScreen(
     onWeeklyEvaluation: () -> Unit = {},
     previewStatusBar: Boolean = false,
     onTasksClick: () -> Unit = {},
@@ -273,36 +286,36 @@ private fun StudentHomeLayout(
     val target = if (previewStatusBar) 14400L else state.targetMinutes
     val week = if (previewStatusBar) 3 else state.currentWeek
     val subtitle = when {
-        previewStatusBar -> "Student · Week 3"
-        currentUser == null -> "Please sign in"
-        state.isLoading -> "Student · Loading..."
-        state.error != null -> "Student"
-        state.recordId == null -> "Student · No training record"
-        state.notStarted -> "Student · Training has not started"
-        state.ended -> "Student · Training ended"
-        else -> "Student · Week $week"
+        previewStatusBar -> stringResource(R.string.home_student_week, 3)
+        currentUser == null -> stringResource(R.string.home_student_sign_in)
+        state.isLoading -> stringResource(R.string.home_student_loading)
+        state.error != null -> stringResource(R.string.home_student_role)
+        state.recordId == null -> stringResource(R.string.home_student_no_record)
+        state.notStarted -> stringResource(R.string.home_student_waiting_start)
+        state.ended -> stringResource(R.string.home_student_ended)
+        else -> stringResource(R.string.home_student_week, week)
     }
     val progress = if (target > 0L) (minutes.toDouble() / target).coerceIn(0.0, 1.0).toFloat() else 0f
     MahaScreenLayout(MahaRole.Student, previewStatusBar, onTabSelected, chatUnreadCount) {
         // Keep shared header compatible with SupervisorHomeScreen.
-        MahaHomeHeader(initials.ifBlank { "?" }, name.ifBlank { "Student" }, subtitle,
-            firstName.ifBlank { "Student" }, if (previewStatusBar) 2 else state.unreadNotifications,
+        MahaHomeHeader(initials.ifBlank { "?" }, name.ifBlank { stringResource(R.string.home_student_role) }, subtitle,
+            firstName.ifBlank { stringResource(R.string.home_student_role) }, if (previewStatusBar) 2 else state.unreadNotifications,
             MahaMint, onNotifications)
         if (!previewStatusBar && state.isLoading && currentUser != null) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
         }
         if (!previewStatusBar && state.error != null) {
-            Text(state.error, color = MahaRed)
-            TextButton(onClick = onRetry) { Text("Retry") }
+            Text(stringResource(state.error), color = MahaRed)
+            TextButton(onClick = onRetry) { Text(stringResource(R.string.student_home_retry)) }
         }
         MahaSummary {
-            MahaSummaryLabel(Icons.Outlined.AccessTime, "Confirmed training hours")
+            MahaSummaryLabel(Icons.Outlined.AccessTime, stringResource(R.string.home_confirmed_training_hours))
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(if (ready) formatHomeHours(minutes) else "—", color = Color.White,
                     fontSize = 52.sp, lineHeight = 55.sp, fontWeight = FontWeight.Bold)
-                Text(if (ready && target > 0) " / ${formatHomeHours(target)} h" else " h",
+                Text(if (ready && target > 0) stringResource(R.string.home_target_hours, formatHomeHours(target)) else stringResource(R.string.hours_unit_short),
                     Modifier.padding(bottom = 5.dp), color = Color(0xFFC2C5DA),
                     fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -312,49 +325,48 @@ private fun StudentHomeLayout(
             }
             Spacer(Modifier.height(12.dp))
             Surface(onClick = onAddTask, enabled = ready, shape = RoundedCornerShape(15.dp), color = MahaAqua) {
-                Text("+   Add task", Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                Text(stringResource(R.string.student_home_add_task), Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                     color = MahaNavy, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
         Spacer(Modifier.height(12.dp))
         if (!previewStatusBar && !state.isLoading && state.error == null && currentUser != null && state.recordId == null) {
-            Text("No training record is available for your account.", color = MahaMuted)
+            Text(stringResource(R.string.student_home_no_training_record_is_available_for_your_account), color = MahaMuted)
             Spacer(Modifier.height(12.dp))
         }
         val returned = if (previewStatusBar) 1 else state.returnedTasks
         val tasksSubtitle = when {
-            !ready -> "Training data is not available"
-            returned == 1 -> "1 task returned for updates"
-            returned > 1 -> "$returned tasks returned for updates"
-            else -> "No tasks returned for updates"
+            !ready -> stringResource(R.string.home_training_unavailable)
+            returned > 0 -> pluralStringResource(R.plurals.home_returned_tasks, returned, returned)
+            else -> stringResource(R.string.home_no_returned_tasks)
         }
         val attendanceSubtitle = when {
-            !ready -> "Training data is not available"
-            state.notStarted -> "Training has not started"
-            state.ended -> "View attendance and confirmed hours"
-            previewStatusBar || !state.hasCurrentWeek -> "Add this week’s attendance and hours"
-            state.currentWeekConfirmed -> "This week’s attendance is confirmed"
-            else -> "This week’s attendance is awaiting confirmation"
+            !ready -> stringResource(R.string.home_training_unavailable)
+            state.notStarted -> stringResource(R.string.home_training_not_started)
+            state.ended -> stringResource(R.string.home_attendance_hours)
+            previewStatusBar || !state.hasCurrentWeek -> stringResource(R.string.home_add_attendance)
+            state.currentWeekConfirmed -> stringResource(R.string.home_attendance_confirmed)
+            else -> stringResource(R.string.home_attendance_pending)
         }
         val evaluationSubtitle = when {
             previewStatusBar -> "Week 2 · 9/10"
-            !ready -> "Training data is not available"
-            state.evaluationWeek == null -> "No weekly evaluation yet"
-            else -> "Week ${state.evaluationWeek} · ${state.grade}/10"
+            !ready -> stringResource(R.string.home_training_unavailable)
+            state.evaluationWeek == null -> stringResource(R.string.home_no_evaluation)
+            else -> stringResource(R.string.home_weekly_grade, state.evaluationWeek, state.grade.toString())
         }
         MahaList {
             Box(Modifier.fillMaxWidth().clickable(enabled = ready, onClick = onTasksClick)) {
-                MahaListRow("Tasks", tasksSubtitle) { MahaTileIcon(Icons.Outlined.TaskAlt) }
+                MahaListRow(stringResource(R.string.tasks_tasks), tasksSubtitle) { MahaTileIcon(Icons.Outlined.TaskAlt) }
             }
             HorizontalDivider(color = MahaLine)
             Box(Modifier.fillMaxWidth().clickable(enabled = ready) { onTabSelected(BottomBarItem.MyTraining) }) {
-                MahaListRow("My Training", attendanceSubtitle) {
+                MahaListRow(stringResource(R.string.nav_my_training), attendanceSubtitle) {
                     MahaTileIcon(Icons.Outlined.WorkOutline, MahaMint, Color(0xFF00696E))
                 }
             }
             HorizontalDivider(color = MahaLine)
             Box(Modifier.fillMaxWidth().clickable(enabled = ready && (previewStatusBar || state.evaluationWeek != null), onClick = onWeeklyEvaluation)) {
-                MahaListRow("Weekly Evaluation", evaluationSubtitle) {
+                MahaListRow(stringResource(R.string.nav_weekly_evaluation), evaluationSubtitle) {
                     MahaTileIcon(Icons.Outlined.FactCheck, MahaGold, Color(0xFF795A14))
                 }
             }
@@ -371,7 +383,7 @@ private fun formatHomeHours(minutes: Long): String =
 private fun StudentHomePreview() {
     Column(Modifier.fillMaxSize().background(MahaNavy)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            StudentHomeLayout(previewStatusBar = true)
+            StudentHomeScreen(previewStatusBar = true)
         }
         Box(Modifier.fillMaxWidth().height(17.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.width(100.dp).height(4.dp)

@@ -33,8 +33,8 @@ class SystemNotifications(context: Context) {
     init { createChannels() }
     fun createChannels() {
         manager.createNotificationChannels(NotificationCategory.entries.map {
-            NotificationChannel(it.channelId, it.label, NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = it.description
+            NotificationChannel(it.channelId, app.getString(it.label), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = app.getString(it.description)
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
             }
         })
@@ -67,6 +67,16 @@ class SystemNotifications(context: Context) {
             preferences.edit().putLong("active_recipient", next).apply()
         }
     }
+    fun deliveryCursor(recipientId: Long): Long? =
+        preferences.getLong("delivery_cursor_$recipientId", -1L).takeIf { it >= 0L }
+
+    fun recordDeliveryCursor(recipientId: Long, notificationId: Long) {
+        val previous = deliveryCursor(recipientId)
+        if (previous == null || notificationId > previous) {
+            preferences.edit().putLong("delivery_cursor_$recipientId", notificationId).apply()
+        }
+    }
+
     fun synchronize(recipientId: Long, unreadIds: Set<Long>) {
         val prefix = "masarak:$recipientId:"
         manager.activeNotifications.filter { it.tag?.startsWith(prefix) == true && it.tag?.removePrefix(prefix)?.toLongOrNull() !in unreadIds }
@@ -84,10 +94,10 @@ class SystemNotifications(context: Context) {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(app, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val publicVersion = NotificationCompat.Builder(app, event.category.channelId)
-            .setSmallIcon(R.drawable.ic_masarak_notification).setContentTitle("MASARAK").setContentText("You have a new update").build()
+            .setSmallIcon(R.drawable.ic_masarak_notification).setContentTitle(app.getString(R.string.app_name)).setContentText(app.getString(R.string.notification_public_update)).build()
         val alert = NotificationCompat.Builder(app, event.category.channelId)
             .setSmallIcon(R.drawable.ic_masarak_notification)
-            .setContentTitle(event.title).setContentText(notification.body)
+            .setContentTitle(app.getString(event.title)).setContentText(notification.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(notification.body))
             .setContentIntent(pending).setAutoCancel(true).setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion)

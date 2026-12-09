@@ -1,5 +1,7 @@
 package sa.edu.iau.cshj.masarak.ui.components
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -64,7 +66,7 @@ private fun AttachmentLayout(
                     .background(Color(0xFFD6D6DC), CircleShape)
             )
             Spacer(Modifier.height(16.dp))
-            Text("Add attachment", color = AttachmentNavy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.add_attachment_sheet_add_attachment), color = AttachmentNavy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
@@ -74,8 +76,8 @@ private fun AttachmentLayout(
 
                     AttachmentOption(
                         icon = Icons.Outlined.Image,
-                        label = "Image",
-                        subtitle = "From your photos",
+                        label = stringResource(R.string.attachment_image),
+                        subtitle = stringResource(R.string.attachment_from_photos),
                         image = true,
                         onClick = onImageClick
                     )
@@ -83,8 +85,8 @@ private fun AttachmentLayout(
 
                     AttachmentOption(
                         icon = Icons.Outlined.Description,
-                        label = "File",
-                        subtitle = "PDF or document",
+                        label = stringResource(R.string.attachment_file),
+                        subtitle = stringResource(R.string.attachment_pdf_or_document),
                         image = false,
                         onClick = onFileClick
                     )

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import sa.edu.iau.cshj.masarak.R
 import sa.edu.iau.cshj.masarak.data.entity.UserEntity
 import sa.edu.iau.cshj.masarak.data.repository.UserRepository
 import sa.edu.iau.cshj.masarak.data.util.PasswordHasher
@@ -24,13 +25,28 @@ class AuthViewModel(
     val currentUser: StateFlow<UserEntity?> =
         _currentUser.asStateFlow()
 
-    private val _loginError = MutableStateFlow<String?>(null)
-    val loginError: StateFlow<String?> =
+    private val _loginError = MutableStateFlow<Int?>(null)
+    val loginError: StateFlow<Int?> =
         _loginError.asStateFlow()
 
     private val _isLoggingIn = MutableStateFlow(false)
     val isLoggingIn: StateFlow<Boolean> =
         _isLoggingIn.asStateFlow()
+
+    private val mutableDraft = MutableStateFlow(LoginDraft())
+    val draft = mutableDraft.asStateFlow()
+
+    fun editEmail(email: String) {
+        mutableDraft.value = draft.value.copy(email = email)
+        clearLoginError()
+    }
+
+    fun editPassword(password: String) {
+        mutableDraft.value = draft.value.copy(password = password)
+        clearLoginError()
+    }
+
+    fun signIn() = login(draft.value.email, draft.value.password)
 
     private var loginJob: Job? = null
     private var requestVersion = 0L
@@ -47,17 +63,17 @@ class AuthViewModel(
         _loginError.value = null
 
         if (trimmedEmail.isBlank()) {
-            _loginError.value = "Please enter your email."
+            _loginError.value = R.string.login_email_required
             return
         }
 
         if (!Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
-            _loginError.value = "Please enter a valid email address."
+            _loginError.value = R.string.link_invalid_email
             return
         }
 
         if (passwordInput.isBlank()) {
-            _loginError.value = "Please enter your password."
+            _loginError.value = R.string.login_password_required
             return
         }
 
@@ -87,7 +103,7 @@ class AuthViewModel(
                 if (thisRequest != requestVersion) return@launch
 
                 if (user == null || !passwordIsCorrect) {
-                    _loginError.value = "Invalid email or password."
+                    _loginError.value = R.string.login_invalid_credentials
                     return@launch
                 }
 
@@ -105,10 +121,11 @@ class AuthViewModel(
 
                 if (!supportedRole) {
                     _loginError.value =
-                        "Your account role is not supported. Please contact support."
+                        R.string.login_role_unsupported
                     return@launch
                 }
 
+                mutableDraft.value = LoginDraft()
                 _currentUser.value = user
 
             } catch (e: CancellationException) {
@@ -117,7 +134,7 @@ class AuthViewModel(
             } catch (e: Exception) {
                 if (thisRequest == requestVersion) {
                     _loginError.value =
-                        "Unable to log in. Please try again."
+                        R.string.login_failed
                 }
 
             } finally {
@@ -139,3 +156,4 @@ class AuthViewModel(
         _isLoggingIn.value = false
     }
 }
+data class LoginDraft(val email: String = "", val password: String = "")

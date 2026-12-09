@@ -1,6 +1,18 @@
 package sa.edu.iau.cshj.masarak
 
+import androidx.compose.ui.res.stringResource
 import android.net.Uri
+import android.widget.Toast
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import sa.edu.iau.cshj.masarak.data.entity.NotificationEntity
+import sa.edu.iau.cshj.masarak.data.repository.NotificationTarget
+import sa.edu.iau.cshj.masarak.notifications.NotificationSessionEffect
+import sa.edu.iau.cshj.masarak.ui.viewmodel.NotificationSessionViewModel
+import androidx.compose.ui.platform.LocalContext
+import sa.edu.iau.cshj.masarak.ui.components.openLocalDocument
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +28,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,32 +39,30 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import kotlinx.coroutines.delay
 import sa.edu.iau.cshj.masarak.ui.components.AppBottomBar
 import sa.edu.iau.cshj.masarak.ui.components.BottomBarItem
-import sa.edu.iau.cshj.masarak.ui.components.LinkPersonSheet
+import sa.edu.iau.cshj.masarak.ui.components.LinkPersonRoute
 import sa.edu.iau.cshj.masarak.ui.components.LocalChatUnreadCount
-import sa.edu.iau.cshj.masarak.ui.screens.auth.LoginScreen
+import sa.edu.iau.cshj.masarak.ui.screens.auth.LoginRoute
 import sa.edu.iau.cshj.masarak.ui.screens.chat.RoomChatRoute
-import sa.edu.iau.cshj.masarak.ui.screens.chat.RoomChatViewModel
+import sa.edu.iau.cshj.masarak.ui.viewmodel.ChatViewModel
 import sa.edu.iau.cshj.masarak.ui.screens.chat.RoomConversationRoute
-import sa.edu.iau.cshj.masarak.ui.screens.home.StudentHomeScreen
-import sa.edu.iau.cshj.masarak.ui.screens.home.SupervisorHomeScreen
-import sa.edu.iau.cshj.masarak.ui.screens.notifications.NotificationsScreen
-import sa.edu.iau.cshj.masarak.ui.screens.onboarding.SplashScreen
-import sa.edu.iau.cshj.masarak.ui.screens.onboarding.TaskDetailsScreen
-import sa.edu.iau.cshj.masarak.ui.screens.onboarding.TasksScreen
-import sa.edu.iau.cshj.masarak.ui.screens.onboarding.WelcomeScreen
-import sa.edu.iau.cshj.masarak.ui.screens.onboarding.sampleTask
-import sa.edu.iau.cshj.masarak.ui.screens.people.PeopleListScreen
-import sa.edu.iau.cshj.masarak.ui.screens.people.PersonDetailScreen
+import sa.edu.iau.cshj.masarak.ui.screens.home.StudentHomeRoute
+import sa.edu.iau.cshj.masarak.ui.screens.home.SupervisorHomeRoute
+import sa.edu.iau.cshj.masarak.ui.screens.notifications.NotificationsRoute
+import sa.edu.iau.cshj.masarak.ui.screens.onboarding.SplashRoute
+import sa.edu.iau.cshj.masarak.ui.screens.onboarding.TaskDetailsRoute
+import sa.edu.iau.cshj.masarak.ui.screens.onboarding.TasksRoute
+import sa.edu.iau.cshj.masarak.ui.screens.onboarding.WelcomeRoute
+import sa.edu.iau.cshj.masarak.ui.screens.people.PeopleListRoute
+import sa.edu.iau.cshj.masarak.ui.screens.people.PersonDetailRoute
 import sa.edu.iau.cshj.masarak.ui.screens.profile.ProfileRoute
-import sa.edu.iau.cshj.masarak.ui.screens.tasks.AddEditTaskScreen
-import sa.edu.iau.cshj.masarak.ui.screens.tasks.ReviewRelevanceScreen
+import sa.edu.iau.cshj.masarak.ui.screens.tasks.AddEditTaskRoute
+import sa.edu.iau.cshj.masarak.ui.screens.tasks.ReviewRelevanceRoute
 import sa.edu.iau.cshj.masarak.ui.screens.tasks.RoomFieldReviewRoute
-import sa.edu.iau.cshj.masarak.ui.screens.training.AcademicWeeklyEvaluationScreen
-import sa.edu.iau.cshj.masarak.ui.screens.training.MyTrainingScreen
-import sa.edu.iau.cshj.masarak.ui.screens.training.WeeklyEvaluationScreen
+import sa.edu.iau.cshj.masarak.ui.screens.training.AcademicWeeklyEvaluationRoute
+import sa.edu.iau.cshj.masarak.ui.screens.training.MyTrainingRoute
+import sa.edu.iau.cshj.masarak.ui.screens.training.WeeklyEvaluationRoute
 import sa.edu.iau.cshj.masarak.ui.viewmodel.AuthViewModel
 import sa.edu.iau.cshj.masarak.ui.viewmodel.MasarakViewModelFactory
 import sa.edu.iau.cshj.masarak.ui.viewmodel.StudentHomeViewModel
@@ -70,12 +79,6 @@ fun AppNavGraph() {
 
     val currentUser =
         authViewModel.currentUser.collectAsState().value
-
-    val loginError =
-        authViewModel.loginError.collectAsState().value
-
-    val isLoggingIn =
-        authViewModel.isLoggingIn.collectAsState().value
 
     val studentContext: StudentHomeViewModel = viewModel(
         key = "navigation-student-context",
@@ -103,9 +106,9 @@ fun AppNavGraph() {
         studentContext.load(studentAccount)
     }
 
-    val roomChat: RoomChatViewModel = viewModel(
+    val roomChat: ChatViewModel = viewModel(
         key = "room-chat-" + (currentUser?.userId ?: 0L),
-        factory = RoomChatViewModel.Factory
+        factory = MasarakViewModelFactory()
     )
 
     DisposableEffect(roomChat) {
@@ -123,10 +126,6 @@ fun AppNavGraph() {
 
     val unreadChatCount =
         chatInbox.sumOf { it.unreadCount }
-
-    val selectedTask = remember {
-        mutableStateOf(sampleTask)
-    }
 
     fun normalizedRole(role: String): String? {
         return when (role.trim().lowercase(Locale.ROOT)) {
@@ -167,7 +166,6 @@ fun AppNavGraph() {
 
     fun logout() {
         authViewModel.logout()
-        selectedTask.value = sampleTask
         returnToLogin()
     }
 
@@ -217,6 +215,50 @@ fun AppNavGraph() {
         }
     }
 
+    val notificationContext = LocalContext.current
+    val notificationScope = rememberCoroutineScope()
+    val signedInUser = rememberUpdatedState(currentUser)
+    val notificationSession: NotificationSessionViewModel = viewModel(factory = remember { MasarakViewModelFactory() })
+    val openNotification: (NotificationEntity) -> Unit = open@{ notification ->
+        val user = signedInUser.value ?: return@open
+        val role = normalizedRole(user.role) ?: return@open
+        if (notification.recipientId != user.userId) return@open
+        notificationScope.launch {
+            val target = try {
+                notificationSession.resolve(notification.notificationId, user)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (signedInUser.value?.userId != user.userId) return@launch
+            val destination = when (target) {
+                is NotificationTarget.StudentTask -> "task_details/${target.submissionId}"
+                is NotificationTarget.SupervisorTask ->
+                    if (role == "field") "review_task/${target.submissionId}"
+                    else "review_relevance/${target.submissionId}"
+                is NotificationTarget.SupervisorAttendance ->
+                    "person/$role/${Uri.encode(target.studentName)}/${target.recordId}?attendance=true"
+                is NotificationTarget.Conversation -> "conversation/$role/${target.conversationId}"
+                is NotificationTarget.AcademicEvaluation -> "academic_weekly_evaluation/${target.recordId}"
+                NotificationTarget.StudentAttendance -> "my_training"
+                NotificationTarget.StudentEvaluation -> "weekly_evaluation"
+                NotificationTarget.LinkRequest -> if (role == "student") "profile/$role" else "people/$role"
+                null -> {
+                    Toast.makeText(notificationContext, R.string.notification_target_unavailable, Toast.LENGTH_LONG).show()
+                    "notifications/$role"
+                }
+            }
+            nav.navigate(destination) { launchSingleTop = true }
+        }
+    }
+    NotificationSessionEffect(currentUser, notificationSession, openNotification) {
+        signedInUser.value?.role?.let(::normalizedRole)?.let { role ->
+            Toast.makeText(notificationContext, R.string.notification_target_unavailable, Toast.LENGTH_LONG).show()
+            nav.navigate("notifications/$role") { launchSingleTop = true }
+        }
+    }
+
     CompositionLocalProvider(
         LocalChatUnreadCount provides unreadChatCount
     ) {
@@ -225,11 +267,7 @@ fun AppNavGraph() {
             startDestination = "splash"
         ) {
             composable("splash") {
-                SplashScreen()
-
-                LaunchedEffect(Unit) {
-                    delay(1500)
-
+                SplashRoute {
                     nav.navigate("welcome") {
                         popUpTo("splash") {
                             inclusive = true
@@ -239,7 +277,7 @@ fun AppNavGraph() {
             }
 
             composable("welcome") {
-                WelcomeScreen(
+                WelcomeRoute(
                     onGetStarted = {
                         nav.navigate("login")
                     }
@@ -247,18 +285,7 @@ fun AppNavGraph() {
             }
 
             composable("login") {
-                LoginScreen(
-                    errorMessage = loginError,
-                    isLoading = isLoggingIn,
-                    onInputChanged =
-                        authViewModel::clearLoginError,
-                    onSignIn = { email, password ->
-                        authViewModel.login(
-                            email,
-                            password
-                        )
-                    }
-                )
+                LoginRoute(authViewModel)
             }
 
             dialog("demo_roles") {
@@ -307,7 +334,7 @@ fun AppNavGraph() {
                     ?.getString("role")
                     ?: "field"
 
-                SupervisorHomeScreen(
+                SupervisorHomeRoute(
                     isAcademic = role == "academic",
                     currentUser = currentUser,
                     onPeopleClick = {
@@ -332,7 +359,7 @@ fun AppNavGraph() {
                     ?.getString("role")
                     ?: "field"
 
-                PeopleListScreen(
+                PeopleListRoute(
                     isAcademic = role == "academic",
                     supervisorId = currentUser?.userId,
                     onLinkClick = {
@@ -350,7 +377,7 @@ fun AppNavGraph() {
             }
 
             composable(
-                "person/{role}/{name}/{recordId}"
+                "person/{role}/{name}/{recordId}?attendance={attendance}", arguments = listOf(navArgument("attendance") { type = NavType.BoolType; defaultValue = false })
             ) { entry ->
                 val academic = entry.arguments
                     ?.getString("role") == "academic"
@@ -363,7 +390,10 @@ fun AppNavGraph() {
                 val personName = entry.arguments
                     ?.getString("name")
 
-                PersonDetailScreen(
+                val context = LocalContext.current
+                PersonDetailRoute(
+                    attendance = entry.arguments?.getBoolean("attendance") == true,
+                    onReportClick = { openLocalDocument(context, it, "application/pdf") },
                     isAcademic = academic,
                     personName = personName,
                     recordId = recordId,
@@ -400,7 +430,7 @@ fun AppNavGraph() {
             }
 
             composable("link_person/{role}") { entry ->
-                LinkPersonSheet(
+                LinkPersonRoute(
                     isAcademic = entry.arguments
                         ?.getString("role") == "academic",
                     currentUserId = currentUser?.userId,
@@ -452,7 +482,7 @@ fun AppNavGraph() {
                     ?.toLongOrNull()
 
                 if (submissionId != null) {
-                    ReviewRelevanceScreen(
+                    ReviewRelevanceRoute(
                         submissionId = submissionId,
                         reviewerId = currentUser?.userId,
                         onBackClick = {
@@ -471,7 +501,8 @@ fun AppNavGraph() {
             }
 
             composable("student_home") {
-                StudentHomeScreen(
+                StudentHomeRoute(
+                    homeViewModel = studentContext,
                     currentUser = currentUser,
                     onWeeklyEvaluation = {
                         nav.navigate("weekly_evaluation")
@@ -500,7 +531,8 @@ fun AppNavGraph() {
                     ?.getString("role")
                     ?: "student"
 
-                NotificationsScreen(
+                NotificationsRoute(
+                    onNotificationClick = openNotification,
                     role = role,
                     currentUser = currentUser,
                     onBack = {
@@ -612,7 +644,7 @@ fun AppNavGraph() {
             }
 
             composable("my_training") {
-                MyTrainingScreen(
+                MyTrainingRoute(
                     studentEmail =
                         studentAccount?.email.orEmpty(),
                     onTabSelected = {
@@ -622,7 +654,7 @@ fun AppNavGraph() {
             }
 
             composable("weekly_evaluation") {
-                WeeklyEvaluationScreen(
+                WeeklyEvaluationRoute(
                     studentEmail =
                         studentAccount?.email.orEmpty(),
                     onBack = {
@@ -637,7 +669,7 @@ fun AppNavGraph() {
             composable(
                 "academic_weekly_evaluation/{recordId}"
             ) { entry ->
-                AcademicWeeklyEvaluationScreen(
+                AcademicWeeklyEvaluationRoute(
                     academicEmail =
                         currentUser?.email.orEmpty(),
                     recordId = entry.arguments
@@ -665,10 +697,10 @@ fun AppNavGraph() {
                     ) {
                         Text(
                             text = if (studentState.isLoading) {
-                                "Loading training..."
+                                stringResource(R.string.home_student_loading)
                             } else {
-                                studentState.error
-                                    ?: "No training record is available for your account."
+                                stringResource(studentState.error
+                                    ?: R.string.student_home_no_training_record_is_available_for_your_account)
                             }
                         )
 
@@ -684,15 +716,14 @@ fun AppNavGraph() {
                     return@composable
                 }
 
-                TasksScreen(
+                TasksRoute(
                     taskViewModel = taskViewModel,
                     recordId = activeRecordId,
                     onBackClick = {
                         nav.popBackStack()
                     },
-                    onTaskClick = {
-                        selectedTask.value = it
-                        nav.navigate("task_details")
+                    onTaskClick = { task ->
+                        task.submissionId?.let { nav.navigate("task_details/$it") }
                     },
                     onAddTask = {
                         nav.navigate("task_form")
@@ -700,22 +731,17 @@ fun AppNavGraph() {
                 )
             }
 
-            composable("task_details") {
-                TaskDetailsScreen(
-                    task = selectedTask.value,
-                    onBackClick = {
-                        nav.popBackStack()
-                    },
-                    onEditClick = {
-                        val submissionId =
-                            selectedTask.value.submissionId
-
-                        if (submissionId != null) {
-                            nav.navigate(
-                                "task_form?submissionId=$submissionId"
-                            )
-                        }
-                    }
+            composable(
+                "task_details/{submissionId}",
+                arguments = listOf(navArgument("submissionId") { type = NavType.LongType })
+            ) { entry ->
+                val submissionId = entry.arguments?.getLong("submissionId") ?: return@composable
+                val studentId = studentAccount?.userId ?: return@composable
+                TaskDetailsRoute(
+                    submissionId = submissionId,
+                    studentId = studentId,
+                    onBackClick = { nav.popBackStack() },
+                    onEditClick = { nav.navigate("task_form?submissionId=$submissionId") }
                 )
             }
 
@@ -728,7 +754,7 @@ fun AppNavGraph() {
                     }
                 )
             ) { backStackEntry ->
-                AddEditTaskScreen(
+                AddEditTaskRoute(
                     recordId = activeRecordId,
                     onBackClick = {
                         nav.popBackStack()

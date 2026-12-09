@@ -1,8 +1,7 @@
 package sa.edu.iau.cshj.masarak.ui.screens.chat
 
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import sa.edu.iau.cshj.masarak.ui.components.openLocalDocument
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -131,7 +131,7 @@ fun ConversationScreen(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.action_back),
                     tint = ConversationNavy,
                     modifier = Modifier.size(19.dp)
                 )
@@ -236,7 +236,7 @@ fun ConversationScreen(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.AttachFile,
-                    contentDescription = "Attach file",
+                    contentDescription = stringResource(R.string.conversation_attach_file),
                     tint = Color(0xFF55545A),
                     modifier = Modifier.size(17.dp)
                 )
@@ -259,7 +259,7 @@ fun ConversationScreen(
                     ) {
                         if (message.isEmpty()) {
                             Text(
-                                text = "Message",
+                                text = stringResource(R.string.conversation_message),
                                 fontSize = 10.sp,
                                 color = Color.Gray
                             )
@@ -299,7 +299,7 @@ fun ConversationScreen(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Send,
-                    contentDescription = "Send message",
+                    contentDescription = stringResource(R.string.conversation_send_message),
                     tint = ConversationNavy,
                     modifier = Modifier.size(14.dp)
                 )
@@ -364,25 +364,7 @@ private fun MessageBubble(
                 .clickable(
                     enabled = message.attachmentRef != null
                 ) {
-                    try {
-                        val intent = Intent(Intent.ACTION_VIEW)
-                            .setDataAndType(
-                                Uri.parse(message.attachmentRef),
-                                message.attachmentMime
-                                    ?: "application/octet-stream"
-                            )
-                            .addFlags(
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION
-                            )
-
-                        context.startActivity(intent)
-                    } catch (e: Exception) {
-                        Toast.makeText(
-                            context,
-                            "No app can open this attachment.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
+                    openLocalDocument(context, message.attachmentRef, message.attachmentMime)
                 }
                 .padding(
                     horizontal = 9.dp,
@@ -421,7 +403,7 @@ private fun MessageBubble(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Image,
-                            contentDescription = "Image attachment",
+                            contentDescription = stringResource(R.string.conversation_image_attachment),
                             tint = Color(0xFF315B57),
                             modifier = Modifier.size(16.dp)
                         )
@@ -458,7 +440,7 @@ private fun MessageBubble(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Description,
-                            contentDescription = "File attachment",
+                            contentDescription = stringResource(R.string.conversation_file_attachment),
                             tint = Color(0xFF438D88),
                             modifier = Modifier.size(11.dp)
                         )

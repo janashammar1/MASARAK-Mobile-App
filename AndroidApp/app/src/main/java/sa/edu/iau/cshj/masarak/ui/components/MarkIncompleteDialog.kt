@@ -1,6 +1,8 @@
 
 package sa.edu.iau.cshj.masarak.ui.components
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,7 +50,7 @@ fun MarkIncompleteDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Cancel,
-                        contentDescription = "Incomplete warning",
+                        contentDescription = stringResource(R.string.mark_incomplete_dialog_incomplete_warning),
                         tint = red,
                         modifier = Modifier.size(42.dp)
                     )
@@ -57,7 +59,7 @@ fun MarkIncompleteDialog(
                 Spacer(modifier = Modifier.height(26.dp))
 
                 Text(
-                    text = "Mark as incomplete?",
+                    text = stringResource(R.string.mark_incomplete_dialog_mark_as_incomplete),
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = navy
@@ -66,7 +68,7 @@ fun MarkIncompleteDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "This closes the task. Jana will see your feedback.",
+                    text = stringResource(R.string.mark_incomplete_dialog_this_closes_the_task_jana_will_see_your_feedback),
                     fontSize = 18.sp,
                     lineHeight = 25.sp,
                     color = Color(0xFF666666)
@@ -83,7 +85,7 @@ fun MarkIncompleteDialog(
                         onClick = onDismiss
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = stringResource(R.string.date_picker_dialog_cancel),
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             color = teal
@@ -105,7 +107,7 @@ fun MarkIncompleteDialog(
                         )
                     ) {
                         Text(
-                            text = "Mark Incomplete",
+                            text = stringResource(R.string.mark_incomplete_dialog_mark_incomplete),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White

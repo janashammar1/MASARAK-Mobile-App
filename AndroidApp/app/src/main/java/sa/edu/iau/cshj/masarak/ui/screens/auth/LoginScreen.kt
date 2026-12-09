@@ -1,5 +1,6 @@
 package sa.edu.iau.cshj.masarak.ui.screens.auth
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,7 +16,6 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -32,6 +32,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sa.edu.iau.cshj.masarak.R
+import sa.edu.iau.cshj.masarak.ui.viewmodel.AuthViewModel
+import sa.edu.iau.cshj.masarak.ui.viewmodel.LoginDraft
 import sa.edu.iau.cshj.masarak.ui.theme.MASARAKTheme
 
 private val LoginCream = Color(0xFFF7F6F1)
@@ -41,14 +43,31 @@ private val LoginTeal = Color(0xFF17686D)
 private val LoginBorder = Color(0xFF93939D)
 
 @Composable
+fun LoginRoute(model: AuthViewModel) {
+    val draft by model.draft.collectAsState()
+    val error by model.loginError.collectAsState()
+    val loading by model.isLoggingIn.collectAsState()
+    LoginScreen(
+        draft = draft,
+        errorMessage = error?.let { stringResource(it) },
+        isLoading = loading,
+        onEmailChange = model::editEmail,
+        onPasswordChange = model::editPassword,
+        onSignIn = model::signIn
+    )
+}
+
+@Composable
 fun LoginScreen(
-    onSignIn: (String, String) -> Unit = { _, _ -> },
+    draft: LoginDraft = LoginDraft(),
+    onSignIn: () -> Unit = {},
     errorMessage: String? = null,
     isLoading: Boolean = false,
-    onInputChanged: () -> Unit = {}
+    onEmailChange: (String) -> Unit = {},
+    onPasswordChange: (String) -> Unit = {}
 ) {
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val email = draft.email
+    val password = draft.password
     var passwordVisible by remember { mutableStateOf(false) }
 
     Column(
@@ -93,7 +112,7 @@ fun LoginScreen(
 
         Image(
             painter = painterResource(R.drawable.logo),
-            contentDescription = "Masarak logo",
+            contentDescription = stringResource(R.string.login_masarak_logo),
             modifier = Modifier
                 .size(52.dp)
                 .background(Color(0xFFFFFCF6), logoShape)
@@ -104,7 +123,7 @@ fun LoginScreen(
         Spacer(Modifier.height(16.dp))
 
         Text(
-            text = "Welcome back",
+            text = stringResource(R.string.login_welcome_back),
             color = LoginInk,
             fontSize = 26.sp,
             lineHeight = 32.sp,
@@ -114,7 +133,7 @@ fun LoginScreen(
         Spacer(Modifier.height(2.dp))
 
         Text(
-            text = "Log in to continue your training.",
+            text = stringResource(R.string.login_log_in_to_continue_your_training),
             color = LoginMuted,
             fontSize = 14.sp
         )
@@ -122,12 +141,9 @@ fun LoginScreen(
         Spacer(Modifier.height(20.dp))
 
         LoginField(
-            title = "Email",
+            title = stringResource(R.string.login_email_label),
             value = email,
-            onValueChange = {
-                email = it
-                onInputChanged()
-            },
+            onValueChange = onEmailChange,
             hint = "name@uni.edu.sa",
             icon = Icons.Outlined.Email,
             enabled = !isLoading,
@@ -140,12 +156,9 @@ fun LoginScreen(
         Spacer(Modifier.height(14.dp))
 
         LoginField(
-            title = "Password",
+            title = stringResource(R.string.login_password_label),
             value = password,
-            onValueChange = {
-                password = it
-                onInputChanged()
-            },
+            onValueChange = onPasswordChange,
             hint = "Your password",
             icon = Icons.Outlined.Lock,
             enabled = !isLoading,
@@ -197,7 +210,7 @@ fun LoginScreen(
 
         Button(
             onClick = {
-                onSignIn(email.trim(), password)
+                onSignIn()
             },
             enabled = !isLoading &&
                     email.isNotBlank() &&
@@ -223,13 +236,13 @@ fun LoginScreen(
                 Spacer(Modifier.width(10.dp))
 
                 Text(
-                    text = "Logging in...",
+                    text = stringResource(R.string.login_logging_in),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             } else {
                 Text(
-                    text = "Log in",
+                    text = stringResource(R.string.login_log_in),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )

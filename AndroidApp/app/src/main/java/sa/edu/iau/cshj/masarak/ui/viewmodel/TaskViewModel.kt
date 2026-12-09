@@ -4,6 +4,8 @@ package sa.edu.iau.cshj.masarak.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import sa.edu.iau.cshj.masarak.data.repository.StudentTaskDetails
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,9 +16,33 @@ import sa.edu.iau.cshj.masarak.data.entity.TaskReviewEntity
 import sa.edu.iau.cshj.masarak.data.entity.TaskSubmissionEntity
 import sa.edu.iau.cshj.masarak.data.repository.TaskRepository
 
+data class StudentTaskDetailsUiState(
+    val loading: Boolean = true,
+    val details: StudentTaskDetails? = null
+)
+
 class TaskViewModel(
     private val taskRepository: TaskRepository
 ) : ViewModel() {
+
+    private val mutableDetails = MutableStateFlow(StudentTaskDetailsUiState())
+    val studentDetails = mutableDetails.asStateFlow()
+    private var detailJob: Job? = null
+
+    fun loadStudentDetails(submissionId: Long, studentId: Long) {
+        detailJob?.cancel()
+        mutableDetails.value = StudentTaskDetailsUiState()
+        detailJob = viewModelScope.launch {
+            val details = try {
+                taskRepository.loadStudentTaskDetails(submissionId, studentId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            mutableDetails.value = StudentTaskDetailsUiState(loading = false, details = details)
+        }
+    }
 
     // Tasks
     private val _tasks = MutableStateFlow<List<TaskEntity>>(emptyList())

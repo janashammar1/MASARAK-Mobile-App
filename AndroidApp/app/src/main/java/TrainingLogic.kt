@@ -1,5 +1,6 @@
 package sa.edu.iau.cshj.masarak.ui.viewmodel
 
+import sa.edu.iau.cshj.masarak.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -84,6 +85,7 @@ data class WeeklyEvaluationUiState(
 )
 
 data class AcademicEvaluationUiState(
+    val accessDenied: Boolean = false,
     val isLoading: Boolean = true,
     val error: String? = null,
     val studentName: String = "",
@@ -93,8 +95,8 @@ data class AcademicEvaluationUiState(
 )
 
 /** Validated values ready to be saved, or an error message for the user. */
-data class WeekInput(val days: Int = 0, val minutes: Int = 0, val error: String? = null)
-data class GradeInput(val grade: Float = 0f, val comment: String? = null, val error: String? = null)
+data class WeekInput(val days: Int = 0, val minutes: Int = 0, val error: Int? = null)
+data class GradeInput(val grade: Float = 0f, val comment: String? = null, val error: Int? = null)
 
 // ---------------- Pure logic (no database, no Compose) ----------------
 
@@ -215,9 +217,9 @@ internal object TrainingLogic {
         val days = daysText.trim().toIntOrNull()
         val hours = hoursText.trim().replace(',', '.').toDoubleOrNull()
         return when {
-            days == null || days !in 1..7 -> WeekInput(error = "Days attended must be a whole number from 1 to 7.")
-            hours == null || hours <= 0.0 -> WeekInput(error = "Training hours must be more than 0.")
-            hours > days * 12 -> WeekInput(error = "Hours can't be more than 12 per attended day.")
+            days == null || days !in 1..7 -> WeekInput(error = R.string.training_days_invalid)
+            hours == null || !hours.isFinite() || hours <= 0.0 -> WeekInput(error = R.string.training_hours_invalid)
+            hours > days * 12 -> WeekInput(error = R.string.training_hours_per_day)
             else -> WeekInput(days = days, minutes = Math.round(hours * 60).toInt())
         }
     }
@@ -297,10 +299,10 @@ internal object TrainingLogic {
         val grade = gradeText.trim().replace(',', '.').toFloatOrNull()
         val comment = commentText.trim()
         return when {
-            grade == null -> GradeInput(error = "Enter a grade from 0 to 10.")
-            grade < 0f || grade > 10f -> GradeInput(error = "The grade must be between 0 and 10.")
-            Math.round(grade * 2) / 2f != grade -> GradeInput(error = "Use whole or half marks, like 8 or 8.5.")
-            comment.length > 500 -> GradeInput(error = "Keep the comment under 500 characters.")
+            grade == null || !grade.isFinite() -> GradeInput(error = R.string.evaluation_grade_missing)
+            grade < 0f || grade > 10f -> GradeInput(error = R.string.evaluation_grade_range)
+            Math.round(grade * 2) / 2f != grade -> GradeInput(error = R.string.evaluation_grade_step)
+            comment.length > 500 -> GradeInput(error = R.string.evaluation_comment_length)
             else -> GradeInput(grade = grade, comment = comment.ifBlank { null })
         }
     }

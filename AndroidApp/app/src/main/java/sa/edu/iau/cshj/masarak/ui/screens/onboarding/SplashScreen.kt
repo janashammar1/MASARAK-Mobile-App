@@ -1,11 +1,14 @@
 package sa.edu.iau.cshj.masarak.ui.screens.onboarding
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -21,7 +24,16 @@ import sa.edu.iau.cshj.masarak.ui.theme.DeepNavy
 import sa.edu.iau.cshj.masarak.ui.theme.MASARAKTheme
 
 @Composable
-fun SplashScreen() {
+fun SplashRoute(onFinished: () -> Unit) {
+    LaunchedEffect(Unit) {
+        delay(1500)
+        onFinished()
+    }
+    SplashScreen()
+}
+
+@Composable
+private fun SplashScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -57,14 +69,14 @@ fun SplashScreen() {
         ) {
             Image(
                 painter = painterResource(id = R.drawable.logo),
-                contentDescription = "MASARAK Logo",
+                contentDescription = stringResource(R.string.login_masarak_logo),
                 modifier = Modifier.size(200.dp)
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "MASARAK",
+                text = stringResource(R.string.app_name),
                 fontSize = 22.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = DeepNavy,
@@ -74,7 +86,7 @@ fun SplashScreen() {
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "Your training, on one path",
+                text = stringResource(R.string.splash_your_training_on_one_path),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Normal,
                 color = DeepNavy.copy(alpha = 0.65f),

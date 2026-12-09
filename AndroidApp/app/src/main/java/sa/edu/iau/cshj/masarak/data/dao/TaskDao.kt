@@ -103,9 +103,11 @@ interface TaskDao {
                 ON tasks.taskId = task_submissions.taskId
             INNER JOIN supervisor_links
                 ON supervisor_links.recordId = tasks.recordId
+            INNER JOIN users ON users.userId = supervisor_links.supervisorId
             WHERE task_submissions.submissionId = :submissionId
                 AND supervisor_links.supervisorId = :reviewerId
-                AND LOWER(TRIM(supervisor_links.supervisorRole)) = 'academic'
+                AND LOWER(TRIM(supervisor_links.supervisorRole)) IN ('academic', 'academic supervisor')
+                AND LOWER(TRIM(users.role)) IN ('academic', 'academic supervisor')
                 AND LOWER(TRIM(supervisor_links.status)) = 'accepted'
         )
     """)
@@ -173,4 +175,20 @@ interface TaskDao {
     suspend fun latestSubmissionId(
         submissionId: Long
     ): Long?
+
+    @Query("""
+        SELECT r.studentId FROM tasks t
+        JOIN training_records r ON r.recordId = t.recordId
+        WHERE t.taskId = :taskId
+    """)
+    suspend fun taskStudentId(taskId: Long): Long?
+
+    @Query("""
+        SELECT * FROM task_submissions WHERE taskId = :taskId
+        ORDER BY attemptNo DESC, submittedAt DESC, submissionId DESC
+        LIMIT 1
+    """)
+    suspend fun latestSubmissionForTask(taskId: Long): TaskSubmissionEntity?
+    @Query("SELECT recordId FROM tasks WHERE taskId = :taskId")
+    suspend fun recordIdForTask(taskId: Long): Long?
 }

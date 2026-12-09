@@ -1,8 +1,12 @@
 package sa.edu.iau.cshj.masarak.ui.screens.training
 
-import android.content.ActivityNotFoundException
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import sa.edu.iau.cshj.masarak.R
+import sa.edu.iau.cshj.masarak.ui.components.openLocalDocument
+import sa.edu.iau.cshj.masarak.ui.components.retainLocalDocument
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,7 +36,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -43,7 +46,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import sa.edu.iau.cshj.masarak.ui.components.AppBottomBar
 import sa.edu.iau.cshj.masarak.ui.components.BottomBarItem
-import sa.edu.iau.cshj.masarak.ui.viewmodel.DEMO_STUDENT_EMAIL
 import sa.edu.iau.cshj.masarak.ui.viewmodel.MasarakViewModelFactory
 import sa.edu.iau.cshj.masarak.ui.viewmodel.MyTrainingUiState
 import sa.edu.iau.cshj.masarak.ui.viewmodel.SupervisorUi
@@ -249,7 +251,7 @@ internal fun TrainingMessage(text: String, loading: Boolean = false, onRetry: ((
             }
             TrainingText(text, 14, TrainingMuted, modifier = Modifier.weight(1f))
             if (onRetry != null) {
-                TextButton(onClick = onRetry) { Text("Retry", color = TrainingNavy, fontWeight = FontWeight.SemiBold) }
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.student_home_retry), color = TrainingNavy, fontWeight = FontWeight.SemiBold) }
             }
         }
     }
@@ -265,9 +267,9 @@ private fun TrainingGlyph(icon: ImageVector, tint: Color = TrainingTeal, size: I
 // ---------------------------------------------------------------------
 
 @Composable
-fun MyTrainingScreen(
+fun MyTrainingRoute(
     onTabSelected: (BottomBarItem) -> Unit = {},
-    studentEmail: String = DEMO_STUDENT_EMAIL // replace with the logged-in user's email after login is connected
+    studentEmail: String
 ) {
     val trainingViewModel: TrainingViewModel = viewModel(factory = MasarakViewModelFactory())
     val state by trainingViewModel.myTraining.collectAsState()
@@ -277,38 +279,100 @@ fun MyTrainingScreen(
         trainingViewModel.loadStudentTraining(studentEmail)
     }
 
-    MyTrainingLayout(
+    val context = LocalContext.current
+    val pending = state.currentWeekPending
+    val weekNo = state.currentWeekNo
+    var days by rememberSaveable(studentEmail, weekNo, pending?.weekId) {
+        mutableStateOf(pending?.daysAttended?.toString().orEmpty())
+    }
+    var hours by rememberSaveable(studentEmail, weekNo, pending?.weekId) {
+        mutableStateOf(pending?.hours.orEmpty())
+    }
+    var reportName by rememberSaveable(studentEmail, weekNo, pending?.weekId) {
+        mutableStateOf(pending?.reportFileName)
+    }
+    var reportRef by rememberSaveable(studentEmail, weekNo, pending?.weekId) {
+        mutableStateOf(pending?.reportFileRef)
+    }
+    var error by rememberSaveable(studentEmail, weekNo) { mutableStateOf<Int?>(null) }
+    var saved by rememberSaveable(studentEmail, weekNo) { mutableStateOf(false) }
+    var saving by remember(studentEmail, weekNo) { mutableStateOf(false) }
+
+    val pickReport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && retainLocalDocument(context, uri)) {
+            reportName = fileName(context, uri)
+            reportRef = uri.toString()
+            error = null
+            saved = false
+        }
+    }
+
+    MyTrainingScreen(
         state = state,
+        form = AttendanceForm(days, hours, reportName, error, saving, saved),
         onTabSelected = onTabSelected,
         onRetry = { trainingViewModel.loadStudentTraining(studentEmail) },
-        onSubmitWeek = { days, hours, reportName, reportRef, done ->
-            scope.launch {
-                done(trainingViewModel.submitCurrentWeek(days, hours, reportName, reportRef))
+        onDaysChange = { days = it.filter(Char::isDigit).take(1); error = null; saved = false },
+        onHoursChange = { hours = it.filter { c -> c.isDigit() || c == '.' }.take(5); error = null; saved = false },
+        onPickReport = {
+            pickReport.launch(arrayOf("application/pdf", "application/msword",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "image/*"))
+        },
+        onOpenReport = { openLocalDocument(context, reportRef, "application/pdf") },
+        onRemoveReport = { reportName = null; reportRef = null; error = null; saved = false },
+        onSubmitWeek = {
+            if (!saving) {
+                saving = true
+                scope.launch {
+                    try {
+                        val result = trainingViewModel.submitCurrentWeek(days, hours, reportName, reportRef)
+                        error = result
+                        saved = result == null
+                    } finally {
+                        saving = false
+                    }
+                }
             }
         }
     )
 }
 
+private data class AttendanceForm(
+    val days: String = "",
+    val hours: String = "",
+    val reportName: String? = null,
+    val error: Int? = null,
+    val saving: Boolean = false,
+    val saved: Boolean = false
+)
+
 @Composable
-private fun MyTrainingLayout(
+private fun MyTrainingScreen(
     state: MyTrainingUiState,
+    form: AttendanceForm = AttendanceForm(),
     previewFrame: Boolean = false,
     showTrainingRecord: Boolean = true,
     onTabSelected: (BottomBarItem) -> Unit = {},
     onRetry: () -> Unit = {},
-    onSubmitWeek: (String, String, String?, String?, (String?) -> Unit) -> Unit = { _, _, _, _, _ -> }
+    onDaysChange: (String) -> Unit = {},
+    onHoursChange: (String) -> Unit = {},
+    onPickReport: () -> Unit = {},
+    onOpenReport: () -> Unit = {},
+    onRemoveReport: () -> Unit = {},
+    onSubmitWeek: () -> Unit = {}
 ) {
-    TrainingPage(BottomBarItem.MyTraining, previewFrame = previewFrame, onTabSelected = onTabSelected, header = { TrainingTitle("My Training") }) {
+    TrainingPage(BottomBarItem.MyTraining, previewFrame = previewFrame, onTabSelected = onTabSelected, header = { TrainingTitle(stringResource(R.string.nav_my_training)) }) {
         when {
-            state.isLoading -> TrainingMessage("Loading your training…", loading = true)
+            state.isLoading -> TrainingMessage(stringResource(R.string.ui_loading_your_training), loading = true)
             state.error != null -> TrainingMessage(state.error, onRetry = onRetry)
-            !state.hasRecord -> TrainingMessage("You don't have a training record yet.")
+            !state.hasRecord -> TrainingMessage(stringResource(R.string.ui_you_don_t_have_a_training_record_yet))
             else -> {
                 if (showTrainingRecord) TrainingRecord(state)
                 when {
-                    state.notStarted -> TrainingMessage("Your training starts on ${state.period.substringBefore(" –")}.")
-                    state.canSubmitCurrentWeek -> CurrentTrainingWeek(state, onSubmitWeek)
-                    state.ended && state.pastWeeks.isEmpty() -> TrainingMessage("Your training period has ended.")
+                    state.notStarted -> TrainingMessage(stringResource(R.string.ui_your_training_starts_on_1_s, state.period.substringBefore(" –")))
+                    state.canSubmitCurrentWeek -> CurrentTrainingWeek(state, form, onDaysChange, onHoursChange,
+                        onPickReport, onOpenReport, onRemoveReport, onSubmitWeek)
+                    state.ended && state.pastWeeks.isEmpty() -> TrainingMessage(stringResource(R.string.ui_your_training_period_has_ended))
                 }
                 state.pastWeeks.forEach { TrainingWeekCard(it) }
             }
@@ -319,10 +383,10 @@ private fun MyTrainingLayout(
 @Composable
 private fun TrainingRecord(state: MyTrainingUiState) {
     TrainingCard {
-        TrainingText("TRAINING RECORD", 11, TrainingMuted, FontWeight.SemiBold)
+        TrainingText(stringResource(R.string.my_training_training_record), 11, TrainingMuted, FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         TrainingText(state.organization, 15, weight = FontWeight.Bold)
-        TrainingText("${state.period} · ${state.confirmedHours} of ${state.targetHours} h confirmed", 12, TrainingMuted)
+        TrainingText(stringResource(R.string.training_confirmed_progress, state.period, state.confirmedHours, state.targetHours), 12, TrainingMuted)
         HorizontalDivider(Modifier.padding(vertical = 10.dp), color = TrainingLine)
         SupervisorRow(state.fieldSupervisor, academic = false)
         Spacer(Modifier.height(12.dp))
@@ -369,39 +433,20 @@ private fun initials(name: String): String =
 @Composable
 private fun CurrentTrainingWeek(
     state: MyTrainingUiState,
-    onSubmit: (String, String, String?, String?, (String?) -> Unit) -> Unit
+    form: AttendanceForm,
+    onDaysChange: (String) -> Unit,
+    onHoursChange: (String) -> Unit,
+    onPickReport: () -> Unit,
+    onOpenReport: () -> Unit,
+    onRemoveReport: () -> Unit,
+    onSubmit: () -> Unit
 ) {
-    val context = LocalContext.current
     val pending = state.currentWeekPending
-
-    // Form fields (filled from the database if this week was already sent)
-    var days by remember(pending?.weekId) { mutableStateOf(pending?.daysAttended?.toString().orEmpty()) }
-    var hours by remember(pending?.weekId) { mutableStateOf(pending?.hours.orEmpty()) }
-    var reportName by remember(pending?.weekId) { mutableStateOf(pending?.reportFileName) }
-    var reportRef by remember(pending?.weekId) { mutableStateOf(pending?.reportFileRef) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
-    var saved by remember { mutableStateOf(false) }
-
-    // File picker for the weekly report (not available inside Android Studio preview)
-    val pickReport = if (LocalInspectionMode.current) null else rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            // Keep access to the file after the app restarts
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            reportName = fileName(context, uri)
-            reportRef = uri.toString()
-            error = null
-        }
-    }
 
     TrainingCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                TrainingText("Week ${state.currentWeekNo}", 17, weight = FontWeight.Bold)
+                TrainingText(stringResource(R.string.training_week_number, state.currentWeekNo), 17, weight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 TrainingText(state.currentWeekRange, 13, TrainingMuted)
             }
@@ -410,72 +455,56 @@ private fun CurrentTrainingWeek(
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                TrainingText("Days attended", 12, weight = FontWeight.SemiBold)
+                TrainingText(stringResource(R.string.my_training_days_attended), 12, weight = FontWeight.SemiBold)
                 TrainingInput(
-                    days, { days = it.filter(Char::isDigit).take(1); error = null; saved = false },
-                    suffix = "days", placeholder = "0", keyboardType = KeyboardType.Number
+                    form.days, onDaysChange,
+                    suffix = stringResource(R.string.ui_days), placeholder = stringResource(R.string.task_hours_placeholder), keyboardType = KeyboardType.Number
                 )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                TrainingText("Training hours", 12, weight = FontWeight.SemiBold)
+                TrainingText(stringResource(R.string.my_training_training_hours), 12, weight = FontWeight.SemiBold)
                 TrainingInput(
-                    hours, { hours = it.filter { c -> c.isDigit() || c == '.' }.take(5); error = null; saved = false },
-                    suffix = "h", placeholder = "0", keyboardType = KeyboardType.Decimal
+                    form.hours, onHoursChange,
+                    suffix = stringResource(R.string.hours_unit_short), placeholder = stringResource(R.string.task_hours_placeholder), keyboardType = KeyboardType.Decimal
                 )
             }
         }
         Spacer(Modifier.height(12.dp))
-        TrainingText("Weekly report", 12, weight = FontWeight.SemiBold)
+        TrainingText(stringResource(R.string.my_training_weekly_report), 12, weight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
-        val currentReport = reportName
+        val currentReport = form.reportName
         if (currentReport != null) {
             TrainingReport(
                 currentReport,
-                onOpen = { reportRef?.let { openReport(context, it) } },
-                onRemove = { reportName = null; reportRef = null; saved = false }
+                onOpen = onOpenReport,
+                onRemove = onRemoveReport
             )
         } else {
             OutlinedButton(
-                onClick = {
-                    pickReport?.launch(
-                        arrayOf(
-                            "application/pdf",
-                            "application/msword",
-                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                            "image/*"
-                        )
-                    )
-                },
+                onClick = onPickReport,
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, TrainingLine)
             ) {
                 TrainingGlyph(Icons.Outlined.AttachFile)
                 Spacer(Modifier.width(6.dp))
-                Text("Attach report", color = TrainingNavy, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.my_training_attach_report), color = TrainingNavy, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         Spacer(Modifier.height(12.dp))
 
         val fieldName = state.fieldSupervisor.name?.takeIf { state.fieldSupervisor.status == "accepted" }
         when {
-            error != null -> TrainingText(error!!, 13, TrainingError, FontWeight.Medium)
-            saved -> TrainingText("Week saved. ${fieldName ?: "Your field supervisor"} will confirm it.", 13, TrainingTeal, FontWeight.Medium)
-            pending != null -> TrainingText("Sent · waiting for ${fieldName ?: "your field supervisor"} to confirm. You can still update it.", 13, TrainingMuted)
-            fieldName != null -> TrainingText("Ready to send. $fieldName will confirm it.", 13, TrainingMuted)
-            else -> TrainingText("No field supervisor linked yet. You can still submit the week.", 13, TrainingMuted)
+            form.error != null -> TrainingText(stringResource(form.error), 13, TrainingError, FontWeight.Medium)
+            form.saved -> TrainingText(stringResource(R.string.training_week_saved, fieldName ?: stringResource(R.string.training_your_field_supervisor_sentence)), 13, TrainingTeal, FontWeight.Medium)
+            pending != null -> TrainingText(stringResource(R.string.training_week_pending, fieldName ?: stringResource(R.string.training_your_field_supervisor)), 13, TrainingMuted)
+            fieldName != null -> TrainingText(stringResource(R.string.training_week_ready, fieldName), 13, TrainingMuted)
+            else -> TrainingText(stringResource(R.string.my_training_no_field_supervisor_linked_yet_you_can_still_submit), 13, TrainingMuted)
         }
         Spacer(Modifier.height(10.dp))
         TrainingAction(
-            label = if (pending != null) "Update week" else "Submit week",
-            loading = saving,
-            onClick = {
-                saving = true
-                onSubmit(days, hours, reportName, reportRef) { result ->
-                    saving = false
-                    error = result
-                    saved = result == null
-                }
-            }
+            label = if (pending != null) stringResource(R.string.ui_update_week) else stringResource(R.string.ui_submit_week),
+            loading = form.saving,
+            onClick = onSubmit
         )
     }
 }
@@ -505,7 +534,7 @@ private fun StatusBadge(confirmed: Boolean) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             TrainingGlyph(if (confirmed) Icons.Outlined.CheckCircle else Icons.Outlined.Schedule, ink, 14)
             Spacer(Modifier.width(4.dp))
-            TrainingText(if (confirmed) "Confirmed by Field Supervisor" else "Waiting for confirmation", 12, ink, FontWeight.SemiBold)
+            TrainingText(stringResource(if (confirmed) R.string.training_confirmed_by_field else R.string.training_waiting_confirmation), 12, ink, FontWeight.SemiBold)
         }
     }
 }
@@ -521,19 +550,19 @@ private fun TrainingWeekCard(week: TrainingWeekUi) {
             }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                TrainingText("Week ${week.weekNo}", 17, weight = FontWeight.Bold)
+                TrainingText(stringResource(R.string.training_week_number, week.weekNo), 17, weight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 TrainingText(week.dateRange, 13, TrainingMuted)
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TrainingGlyph(Icons.Outlined.PersonOutline)
-                    TrainingText("${week.daysAttended} days")
+                    TrainingText(pluralStringResource(R.plurals.training_days, week.daysAttended, week.daysAttended))
                     Spacer(Modifier.width(6.dp))
                     TrainingGlyph(Icons.Outlined.AccessTime)
-                    TrainingText("${week.hours} h")
+                    TrainingText(stringResource(R.string.training_hours, week.hours))
                 }
                 Spacer(Modifier.height(10.dp))
-                TrainingReport(week.reportFileName, onOpen = { openReport(context, week.reportFileRef) })
+                TrainingReport(week.reportFileName, onOpen = { openLocalDocument(context, week.reportFileRef, "application/pdf") })
                 Spacer(Modifier.height(10.dp))
                 StatusBadge(week.confirmed)
             }
@@ -550,18 +579,6 @@ private fun fileName(context: Context, uri: Uri): String =
         }
     }.getOrNull() ?: "weekly-report"
 
-private fun openReport(context: Context, fileRef: String) {
-    val uri = Uri.parse(fileRef)
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, context.contentResolver.getType(uri) ?: "*/*")
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    try {
-        context.startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-    } catch (_: SecurityException) {
-    }
-}
 
 // ---------- Previews (sample data only, no database) ----------
 
@@ -580,9 +597,9 @@ private val previewState = MyTrainingUiState(
 
 @Preview(name = "My Training", widthDp = 390, heightDp = 844)
 @Composable
-private fun MyTrainingPreview() = MaterialTheme { MyTrainingLayout(previewState, previewFrame = true) }
+private fun MyTrainingPreview() = MaterialTheme { MyTrainingScreen(previewState, previewFrame = true) }
 
 @Preview(name = "My Training · scrolled", widthDp = 390, heightDp = 844)
 @Composable
-private fun MyTrainingScrolledPreview() = MaterialTheme { MyTrainingLayout(previewState, previewFrame = true, showTrainingRecord = false) }
+private fun MyTrainingScrolledPreview() = MaterialTheme { MyTrainingScreen(previewState, previewFrame = true, showTrainingRecord = false) }
 

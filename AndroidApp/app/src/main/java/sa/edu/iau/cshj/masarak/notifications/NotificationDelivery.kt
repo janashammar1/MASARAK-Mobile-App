@@ -10,17 +10,20 @@ class NotificationDelivery {
         recipientId: Long,
         stream: Flow<List<NotificationEntity>>,
         synchronize: (Set<Long>) -> Unit,
-        post: (NotificationEntity) -> Unit
+        post: (NotificationEntity) -> Unit,
+        initialHighWater: Long? = null,
+        recordHighWater: (Long) -> Unit = {}
     ) {
-        var highWater: Long? = null
+        var highWater = initialHighWater
         stream.collect { values ->
             val owned = values.filter { it.recipientId == recipientId }
             synchronize(owned.filter { it.readAt == null }.map { it.notificationId }.toSet())
             val previous = highWater
-            // Existing history is not replayed at sign-in, rotation, or after permission changes.
+            // First sign-in establishes a baseline. Later sessions resume the saved cursor.
             highWater = maxOf(previous ?: 0L, owned.maxOfOrNull { it.notificationId } ?: 0L)
             if (previous != null) owned.filter { it.notificationId > previous && it.readAt == null }
                 .sortedBy { it.notificationId }.forEach(post)
+            highWater?.takeIf { it != previous }?.let(recordHighWater)
         }
     }
 }

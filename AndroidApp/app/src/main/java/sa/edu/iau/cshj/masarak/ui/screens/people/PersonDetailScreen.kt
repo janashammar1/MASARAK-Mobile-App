@@ -1,5 +1,7 @@
 package sa.edu.iau.cshj.masarak.ui.screens.people
 
+import androidx.compose.ui.res.stringResource
+import sa.edu.iau.cshj.masarak.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -33,14 +35,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
+import androidx.compose.ui.platform.LocalConfiguration
 
 @Composable
-fun PersonDetailScreen() =
-    PersonDetailScreen(isAcademic = true)
+fun PersonDetailRoute() =
+    PersonDetailRoute(isAcademic = true)
 
 @Composable
-fun PersonDetailScreen(
+fun PersonDetailRoute(
     isAcademic: Boolean,
     attendance: Boolean = false,
     personName: String? = null,
@@ -54,6 +56,7 @@ fun PersonDetailScreen(
 ) {
     val preview = LocalInspectionMode.current
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     val trainingViewModel: TrainingViewModel? =
         if (preview) null
@@ -91,10 +94,11 @@ fun PersonDetailScreen(
                 }
             ).collectAsState()
 
+    val accessDenied = stringResource(R.string.training_record_access_denied)
     var loadingRecord by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(recordId) {
+    LaunchedEffect(recordId, currentUserId, isAcademic) {
         if (!preview) {
             if (recordId <= 0L) {
                 loadError = "Invalid training record."
@@ -103,8 +107,16 @@ fun PersonDetailScreen(
                 loadError = null
 
                 try {
-                    trainingViewModel?.loadTrainingWeeks(recordId)
-                    taskViewModel?.loadTasks(recordId)
+                    if (currentUserId == null ||
+                        trainingViewModel?.canViewTrainingRecord(recordId, currentUserId, isAcademic) != true
+                    ) {
+                        loadError = accessDenied
+                    } else {
+                        trainingViewModel.loadTrainingWeeks(recordId)
+                        taskViewModel?.loadTasks(recordId)
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
                 } catch (exception: Exception) {
                     loadError = exception.message
                         ?: "Unable to load training details."
@@ -131,7 +143,7 @@ fun PersonDetailScreen(
         }
     }
 
-    PersonDetailLayout(
+    PersonDetailScreen(
         academic = isAcademic,
         attendance = attendance,
         preview = preview,
@@ -154,7 +166,9 @@ fun PersonDetailScreen(
                     trainingViewModel?.confirmAttendance(
                         week,
                         currentUserId
-                    )
+                    )?.let { message ->
+                        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                    }
                 }
             }
         },
@@ -174,7 +188,7 @@ private data class PersonTask(
 )
 
 @Composable
-private fun PersonDetailLayout(
+private fun PersonDetailScreen(
     academic: Boolean,
     attendance: Boolean,
     preview: Boolean,
@@ -219,7 +233,7 @@ private fun PersonDetailLayout(
 
                 val formattedDate = SimpleDateFormat(
                     "dd MMM yyyy",
-                    Locale.getDefault()
+                    LocalConfiguration.current.locales[0]
                 ).format(Date(submission.taskDate))
 
                 PersonTask(
@@ -281,7 +295,7 @@ private fun PersonDetailLayout(
             when {
                 preview -> {
                     PeopleText(
-                        "No data available in preview.",
+                        stringResource(R.string.person_detail_no_data_available_in_preview),
                         14,
                         PeopleMuted
                     )
@@ -289,7 +303,7 @@ private fun PersonDetailLayout(
 
                 recordId <= 0L -> {
                     PeopleText(
-                        "Invalid training record.",
+                        stringResource(R.string.person_detail_invalid_training_record),
                         14,
                         PeopleMuted
                     )
@@ -317,7 +331,7 @@ private fun PersonDetailLayout(
                 showAttendance -> {
                     if (trainingWeeks.isEmpty()) {
                         PeopleText(
-                            "No attendance records available.",
+                            stringResource(R.string.person_detail_no_attendance_records_available),
                             14,
                             PeopleMuted
                         )
@@ -339,7 +353,7 @@ private fun PersonDetailLayout(
 
                 displayedTasks.isEmpty() -> {
                     PeopleText(
-                        "No submitted tasks available.",
+                        stringResource(R.string.person_detail_no_submitted_tasks_available),
                         14,
                         PeopleMuted
                     )
@@ -596,7 +610,7 @@ private fun AttendanceWeek(
                             "${minutes / 60} h"
                         } else {
                             String.format(
-                                Locale.getDefault(),
+                                LocalConfiguration.current.locales[0],
                                 "%.1f h",
                                 hours
                             )
@@ -608,7 +622,7 @@ private fun AttendanceWeek(
                     Row(
                         Modifier
                             .clickable {
-                                onReportClick?.invoke(week.reportFileName)
+                                onReportClick?.invoke(week.reportFileRef)
                             }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -648,7 +662,7 @@ private fun AttendanceWeek(
                         )
 
                         PeopleText(
-                            "Confirm",
+                            stringResource(R.string.person_detail_confirm),
                             13,
                             Color.White,
                             bold = true
@@ -718,7 +732,7 @@ internal fun PersonChip(
 @Composable
 private fun AcademicTasksPreview() =
     MaterialTheme {
-        PersonDetailLayout(
+        PersonDetailScreen(
             academic = true,
             attendance = false,
             preview = true
@@ -729,7 +743,7 @@ private fun AcademicTasksPreview() =
 @Composable
 private fun AcademicAttendancePreview() =
     MaterialTheme {
-        PersonDetailLayout(
+        PersonDetailScreen(
             academic = true,
             attendance = true,
             preview = true
@@ -740,7 +754,7 @@ private fun AcademicAttendancePreview() =
 @Composable
 private fun FieldTasksPreview() =
     MaterialTheme {
-        PersonDetailLayout(
+        PersonDetailScreen(
             academic = false,
             attendance = false,
             preview = true
@@ -751,7 +765,7 @@ private fun FieldTasksPreview() =
 @Composable
 private fun FieldAttendancePreview() =
     MaterialTheme {
-        PersonDetailLayout(
+        PersonDetailScreen(
             academic = false,
             attendance = true,
             preview = true
