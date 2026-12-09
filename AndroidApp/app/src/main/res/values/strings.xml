@@ -330,4 +330,23 @@
     <string name="task_remove_attachment">Remove attachment</string>
     <string name="task_optional_suffix">" (optional)"</string>
     <string name="task_duration_hours">%1$sh</string>
+    <!-- My Training & Weekly Evaluation -->
+    <string name="training_student_not_found">Student account not found.</string>
+    <string name="training_load_failed">Could not load your training. Please try again.</string>
+    <string name="evaluation_no_student">No student selected.</string>
+    <string name="evaluation_load_failed">Could not load the evaluations. Please try again.</string>
+    <string name="evaluation_status_in_progress">Week in progress</string>
+    <string name="evaluation_status_not_submitted">Week not submitted</string>
+    <string name="evaluation_status_not_graded">Not graded yet</string>
+    <string name="evaluation_status_not_evaluated">Not evaluated yet</string>
+    <string name="evaluation_loading">Loading your evaluations…</string>
+    <string name="evaluation_no_weeks">No training weeks yet. Your grades will appear here.</string>
+    <string name="evaluation_comment_label">Comment</string>
+    <string name="academic_evaluation_subtitle">%1$s · Week %2$d · %3$s / %4$s h</string>
+    <string name="training_link_pending">Linking request waiting in Profile</string>
+    <string name="training_link_missing">Not linked yet · add one in Profile</string>
+    <string name="training_remove_report">Remove report</string>
+    <string name="training_field_role_caption">%1$s · reviews tasks and confirms attendance</string>
+    <string name="training_academic_role_caption">%1$s · grades your weekly evaluation</string>
+    <string name="evaluation_out_of_ten">" / 10"</string>
 </resources>

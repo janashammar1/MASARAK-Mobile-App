@@ -74,7 +74,11 @@ private fun AcademicWeeklyEvaluationScreen(
             Column {
                 TrainingTitle(
                     state.studentName.ifBlank { stringResource(R.string.nav_weekly_evaluation) }, back = true,
-                    subtitle = state.subtitle.ifBlank { null }, onBack = onBack
+                    subtitle = if (state.organization.isBlank()) null else stringResource(
+                        R.string.academic_evaluation_subtitle,
+                        state.organization, state.currentWeekNo, state.confirmedHours, state.targetHours
+                    ),
+                    onBack = onBack
                 )
                 // Tasks and Attendance live on the person details screen
                 AcademicEvaluationTabs(onOtherTab = onBack)
@@ -84,8 +88,13 @@ private fun AcademicWeeklyEvaluationScreen(
         when {
             state.accessDenied -> TrainingMessage(stringResource(R.string.training_record_access_denied))
             state.isLoading -> TrainingMessage(stringResource(R.string.ui_loading_weeks), loading = true)
-            state.error != null -> TrainingMessage(state.error, onRetry = onRetry)
-            state.weeks.isEmpty() -> TrainingMessage(stringResource(R.string.ui_1_s_hasn_t_submitted_any_training_weeks_yet, state.studentName))
+            state.error != null -> TrainingMessage(stringResource(state.error), onRetry = onRetry)
+            state.weeks.isEmpty() -> TrainingMessage(
+                stringResource(
+                    R.string.ui_1_s_hasn_t_submitted_any_training_weeks_yet,
+                    state.studentName.ifBlank { stringResource(R.string.role_student) }
+                )
+            )
             else -> state.weeks.forEach { week ->
                 AcademicWeekItem(week, week.weekId?.let(drafts::get), onDraftChange, onSave)
             }
@@ -168,10 +177,12 @@ private fun AcademicGradeForm(
         minHeight = 44, isError = draft.error != null
     )
     Spacer(Modifier.height(6.dp))
+    val commentLabel = stringResource(R.string.evaluation_comment_label)
+    val optionalLabel = stringResource(R.string.task_optional_suffix)
     Text(
         buildAnnotatedString {
-            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("Comment") }
-            withStyle(SpanStyle(color = TrainingMuted)) { append(" (optional)") }
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(commentLabel) }
+            withStyle(SpanStyle(color = TrainingMuted)) { append(optionalLabel) }
         },
         color = TrainingInk, fontSize = 13.sp
     )
@@ -200,10 +211,11 @@ private fun AcademicGradeForm(
 // ---------- Preview (sample data only, no database) ----------
 
 private val previewAcademic = AcademicEvaluationUiState(
-    isLoading = false, studentName = "Noura Almutairi", subtitle = "Nakheel Tech · Week 3 · 88 / 240 h",
+    isLoading = false, studentName = "Noura Almutairi",
+    organization = "Nakheel Tech", currentWeekNo = 3, confirmedHours = "88", targetHours = "240",
     weeks = listOf(
         EvaluationWeekUi(3, 3, "14–18 September", listOf("Write unit tests for the cart"),
-            null, null, null, "Not evaluated yet", true),
+            null, null, null, R.string.evaluation_status_not_evaluated, true),
         EvaluationWeekUi(2, 2, "7–11 September", listOf("Review pull requests"),
             8f, "8", "Good start. Ask questions early when you’re stuck.", null, true)
     )

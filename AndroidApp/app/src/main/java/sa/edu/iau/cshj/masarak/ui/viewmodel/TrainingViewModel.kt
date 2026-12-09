@@ -234,7 +234,7 @@ class TrainingViewModel(
                     trainingRepository.getUserByEmail(studentEmail)
 
                 if (student == null) {
-                    val message = "Student account not found."
+                    val message = R.string.training_student_not_found
 
                     _myTraining.value =
                         MyTrainingUiState(
@@ -278,8 +278,7 @@ class TrainingViewModel(
                 throw cancelled
 
             } catch (e: Exception) {
-                val message =
-                    "Could not load your training. Please try again."
+                val message = R.string.training_load_failed
 
                 _myTraining.value =
                     MyTrainingUiState(
@@ -309,7 +308,7 @@ class TrainingViewModel(
             _academicEvaluation.value =
                 AcademicEvaluationUiState(
                     isLoading = false,
-                    error = "No student selected."
+                    error = R.string.evaluation_no_student
                 )
             return
         }
@@ -351,7 +350,7 @@ class TrainingViewModel(
                 _academicEvaluation.value =
                     AcademicEvaluationUiState(
                         isLoading = false,
-                        error = "Could not load the evaluations. Please try again."
+                        error = R.string.evaluation_load_failed
                     )
             }
         }

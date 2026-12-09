@@ -106,7 +106,7 @@ class MasarakApplication : Application() {
                                 studentId = student.userId,
                                 trainingOrganization = "IAU University",
                                 startDate = System.currentTimeMillis(),
-                                targetMinutes = 240
+                                targetMinutes = 240 * 60 // 240 hours
                             )
                         )
                     }
